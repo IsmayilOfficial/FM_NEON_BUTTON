@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="HTML5 Canvas 2D">
+  <rect width="64" height="64" rx="14" fill="#161b26"/>
+  <rect x="12" y="14" width="40" height="36" rx="6" fill="none" stroke="#38bdf8" stroke-width="3"/>
+  <circle cx="24" cy="28" r="5" fill="#14ff62"/>
+  <path d="M16 42l10-10 8 8 6-6 8 8" fill="none" stroke="#f8fafc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

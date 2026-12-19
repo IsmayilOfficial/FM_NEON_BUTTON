@@ -23,6 +23,14 @@ app.get('/style.css', (_req, res) => {
   res.sendFile(path.join(__dirname, 'style.css'));
 });
 
+app.get('/game.js', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'game.js'));
+});
+
+app.get('/audio.js', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'audio.js'));
+});
+
 app.get('/pic1.png', (_req, res) => {
   res.sendFile(path.join(__dirname, 'pic1.png'));
 });

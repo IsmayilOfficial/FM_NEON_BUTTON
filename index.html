@@ -1,19 +1,168 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neon Button</title>
-    <meta name="description" content="A glowing CSS neon button effect with perspective reflection and hover illumination.">
-    <meta property="og:title" content="Neon Button">
-    <meta property="og:description" content="A glowing CSS neon button effect with perspective reflection and hover illumination.">
-    <link rel="preconnect" href="https://fonts.gstatic.com">
-    <link href="https://fonts.googleapis.com/css2?family=Balsamiq+Sans:wght@700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Neon Button</title>
+  <meta name="description" content="A reflex and rhythm arcade game starring the classic glowing CSS neon button.">
+  <meta property="og:title" content="Neon Button">
+  <meta property="og:description" content="A reflex and rhythm arcade game starring the classic glowing CSS neon button.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Balsamiq+Sans:wght@700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <a href="#" class="neon-button">Neon</a>
-    
+  <div class="game-shell" id="game-shell">
+    <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+    <!-- Active HUD -->
+    <header class="hud" id="hud" hidden>
+      <div class="hud-group">
+        <div class="hud-stat">
+          <span class="hud-label">Score</span>
+          <span class="hud-value" id="hud-score">0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">Best</span>
+          <span class="hud-value" id="hud-best">0</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">Combo</span>
+          <span class="hud-value" id="hud-combo">0x</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <span class="phase-label" id="hud-phase">Phase 1 · Classic Neon</span>
+      </div>
+
+      <div class="hud-group hud-right">
+        <div class="fuses" id="hud-fuses" aria-label="Lives remaining">
+          <span class="fuse is-lit" aria-hidden="true"></span>
+          <span class="fuse is-lit" aria-hidden="true"></span>
+          <span class="fuse is-lit" aria-hidden="true"></span>
+          <span class="fuse-count" id="hud-lives-text">3/3</span>
+        </div>
+
+        <button type="button" class="hud-btn" id="btn-mute" aria-label="Toggle sound" title="Toggle sound">
+          <svg id="icon-sound-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="icon-sound-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+
+        <button type="button" class="hud-btn" id="btn-pause" aria-label="Pause game" title="Pause game">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="6" y="4" width="4" height="16"></rect>
+            <rect x="14" y="4" width="4" height="16"></rect>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Playfield -->
+    <main class="arena" id="arena" aria-label="Neon Pulse game arena">
+      <!-- Real glowing Neon Button (active target during play) -->
+      <button type="button" class="neon-button target-button" id="target-button" hidden>TAP</button>
+
+      <!-- Decoy faulty button (appears in higher phases) -->
+      <button type="button" class="neon-button decoy-button" id="decoy-button" hidden>WAIT</button>
+
+      <!-- Floating feedback popup layer -->
+      <div class="popups" id="popups" aria-hidden="true"></div>
+    </main>
+
+    <!-- Phase banner toast -->
+    <div class="phase-banner" id="phase-banner" role="status" aria-live="polite" hidden></div>
+
+    <!-- Title Overlay -->
+    <section class="overlay" id="screen-title" aria-label="Start game">
+      <div class="title-card">
+        <div class="hero-neon-wrap">
+          <button type="button" class="neon-button hero-neon" id="btn-hero-play">Neon</button>
+        </div>
+
+        <h1 class="game-title">Neon Pulse</h1>
+        <p class="game-subtitle">
+          Tap the glowing button—or press <kbd>Space</kbd>—just as the closing ring locks onto its edge. Build streaks, survive shifting phases, and leave cracked decoy tubes alone.
+        </p>
+
+        <div class="difficulty-row" role="group" aria-label="Select difficulty">
+          <button type="button" class="diff-btn" data-difficulty="chill">Chill</button>
+          <button type="button" class="diff-btn is-active" data-difficulty="arcade">Arcade</button>
+          <button type="button" class="diff-btn" data-difficulty="overdrive">Overdrive</button>
+        </div>
+
+        <div class="title-actions">
+          <button type="button" class="primary-cta" id="btn-start">Start Game</button>
+          <button type="button" class="ghost-cta" id="btn-title-mute">Sound On</button>
+        </div>
+
+        <div class="title-stats" id="title-stats">
+          <span>Best: <strong id="title-best">0</strong></span>
+          <span aria-hidden="true">·</span>
+          <span>Top Combo: <strong id="title-combo">0x</strong></span>
+          <span aria-hidden="true">·</span>
+          <span>Played: <strong id="title-played">0</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section class="overlay" id="screen-pause" aria-label="Game paused" hidden>
+      <div class="modal-card">
+        <h2 class="modal-title">Paused</h2>
+        <p class="modal-copy">Take a breather. Your streak is safe.</p>
+        <div class="modal-actions">
+          <button type="button" class="primary-cta" id="btn-resume">Resume</button>
+          <button type="button" class="secondary-cta" id="btn-pause-restart">Restart</button>
+          <button type="button" class="ghost-cta" id="btn-pause-menu">Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Over Overlay -->
+    <section class="overlay" id="screen-gameover" aria-label="Game over" hidden>
+      <div class="modal-card">
+        <p class="result-kicker" id="gameover-kicker">Run complete</p>
+        <h2 class="modal-score" id="gameover-score">0</h2>
+        <p class="modal-copy" id="gameover-sub">Circuit blown on Phase 1</p>
+
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="summary-label">Best</span>
+            <span class="summary-val" id="gameover-best">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Max Combo</span>
+            <span class="summary-val" id="gameover-combo">0x</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Perfect Rate</span>
+            <span class="summary-val" id="gameover-accuracy">0%</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">Phase</span>
+            <span class="summary-val" id="gameover-phase">1</span>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="primary-cta" id="btn-play-again">Play Again</button>
+          <button type="button" class="ghost-cta" id="btn-gameover-menu">Menu</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="game.js"></script>
 </body>
 </html>

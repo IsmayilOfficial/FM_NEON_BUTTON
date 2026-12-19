@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" role="img" aria-label="Express">
+  <rect width="64" height="64" rx="14" fill="#18181b"/>
+  <text x="32" y="40" text-anchor="middle" font-family="ui-sans-serif, -apple-system, sans-serif" font-size="25" font-weight="700" fill="#f8fafc" letter-spacing="-1">Ex</text>
+  <rect x="14" y="46" width="36" height="3" rx="1.5" fill="#14ff62"/>
+</svg>
