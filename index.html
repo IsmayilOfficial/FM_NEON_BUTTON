@@ -24,9 +24,9 @@
           <span class="hud-label">Score</span>
           <span class="hud-value" id="hud-score">0</span>
         </div>
-        <div class="hud-stat">
-          <span class="hud-label">Best</span>
-          <span class="hud-value" id="hud-best">0</span>
+        <div class="hud-stat" id="hud-best-wrap">
+          <span class="hud-label" id="hud-second-label">Best</span>
+          <span class="hud-value" id="hud-second-val">0</span>
         </div>
         <div class="hud-stat">
           <span class="hud-label">Combo</span>
@@ -35,7 +35,17 @@
       </div>
 
       <div class="hud-center">
-        <span class="phase-label" id="hud-phase">Phase 1 · Classic Neon</span>
+        <div class="phase-line">
+          <span class="phase-label" id="hud-phase">Phase 1 · Classic Neon</span>
+          <span class="effect-label" id="hud-effect" hidden>Slow-Mo 5.0s</span>
+        </div>
+        <div class="fever-wrap" aria-label="Fever meter">
+          <span class="fever-label" id="fever-label">Fever</span>
+          <div class="fever-track">
+            <div class="fever-fill" id="fever-fill"></div>
+          </div>
+          <span class="fever-pct" id="fever-pct">0%</span>
+        </div>
       </div>
 
       <div class="hud-group hud-right">
@@ -46,20 +56,25 @@
           <span class="fuse-count" id="hud-lives-text">3/3</span>
         </div>
 
-        <button type="button" class="hud-btn" id="btn-mute" aria-label="Toggle sound" title="Toggle sound">
-          <svg id="icon-sound-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-          </svg>
-          <svg id="icon-sound-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <line x1="23" y1="9" x2="17" y2="15"></line>
-            <line x1="17" y1="9" x2="23" y2="15"></line>
+        <button type="button" class="hud-btn" id="btn-music" aria-label="Toggle music" title="Toggle music (N)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+            <line id="music-slash" x1="3" y1="3" x2="21" y2="21" hidden></line>
           </svg>
         </button>
 
-        <button type="button" class="hud-btn" id="btn-pause" aria-label="Pause game" title="Pause game">
+        <button type="button" class="hud-btn" id="btn-sfx" aria-label="Toggle sound effects" title="Toggle sound effects (M)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path id="sfx-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <line id="sfx-slash" x1="17" y1="9" x2="23" y2="15" hidden></line>
+            <line id="sfx-slash-2" x1="23" y1="9" x2="17" y2="15" hidden></line>
+          </svg>
+        </button>
+
+        <button type="button" class="hud-btn" id="btn-pause" aria-label="Pause game" title="Pause game (P)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="6" y="4" width="4" height="16"></rect>
             <rect x="14" y="4" width="4" height="16"></rect>
@@ -68,48 +83,96 @@
       </div>
     </header>
 
+    <!-- Boss Overload HP Bar -->
+    <div class="boss-bar" id="boss-bar" hidden aria-label="Boss Overload health">
+      <div class="boss-bar-head">
+        <span class="boss-title" id="boss-title">Boss Overload</span>
+        <span class="boss-hp-text" id="boss-hp-text">8 / 8</span>
+      </div>
+      <div class="boss-track">
+        <div class="boss-fill" id="boss-fill"></div>
+      </div>
+    </div>
+
     <!-- Playfield -->
     <main class="arena" id="arena" aria-label="Neon Pulse game arena">
       <!-- Real glowing Neon Button (active target during play) -->
-      <button type="button" class="neon-button target-button" id="target-button" hidden>TAP</button>
+      <button type="button" class="neon-button target-button skin-classic" id="target-button" hidden>
+        <span class="target-label" id="target-label">TAP</span>
+        <span class="target-sub" id="target-sub" hidden></span>
+        <span class="target-pips" id="target-pips" hidden>
+          <span class="pip"></span>
+          <span class="pip"></span>
+        </span>
+        <span class="hold-track" id="hold-track" hidden>
+          <span class="hold-fill" id="hold-fill"></span>
+        </span>
+      </button>
 
-      <!-- Decoy faulty button (appears in higher phases) -->
-      <button type="button" class="neon-button decoy-button" id="decoy-button" hidden>WAIT</button>
+      <!-- 1-2-3 Multi-button Chain Sequence Layer -->
+      <div class="chain-layer" id="chain-layer" hidden>
+        <button type="button" class="neon-button chain-node" data-chain-index="0" id="chain-node-0">1</button>
+        <button type="button" class="neon-button chain-node" data-chain-index="1" id="chain-node-1">2</button>
+        <button type="button" class="neon-button chain-node" data-chain-index="2" id="chain-node-2">3</button>
+      </div>
+
+      <!-- Decoy faulty button (ignore to earn dodge bonus) -->
+      <button type="button" class="neon-button decoy-button" id="decoy-button" hidden>FAULT</button>
+
+      <!-- Collectible power-up token -->
+      <button type="button" class="powerup-token" id="powerup-token" hidden>
+        <span class="powerup-name" id="powerup-name">SLOW</span>
+        <span class="powerup-timer" id="powerup-timer"></span>
+      </button>
 
       <!-- Floating feedback popup layer -->
       <div class="popups" id="popups" aria-hidden="true"></div>
     </main>
 
-    <!-- Phase banner toast -->
+    <!-- Phase / Fever / Unlock banner -->
     <div class="phase-banner" id="phase-banner" role="status" aria-live="polite" hidden></div>
 
     <!-- Title Overlay -->
     <section class="overlay" id="screen-title" aria-label="Start game">
       <div class="title-card">
         <div class="hero-neon-wrap">
-          <button type="button" class="neon-button hero-neon" id="btn-hero-play">Neon</button>
+          <button type="button" class="neon-button hero-neon skin-classic" id="btn-hero-play">Neon</button>
         </div>
 
         <h1 class="game-title">Neon Pulse</h1>
         <p class="game-subtitle">
-          Tap the glowing button—or press <kbd>Space</kbd>—just as the closing ring locks onto its edge. Build streaks, survive shifting phases, and leave cracked decoy tubes alone.
+          Lock in single taps, double-tap chords, hold-charge beams, and 1-2-3 chain sequences to a live synthwave track—then survive the Boss Overload finale.
         </p>
 
-        <div class="difficulty-row" role="group" aria-label="Select difficulty">
-          <button type="button" class="diff-btn" data-difficulty="chill">Chill</button>
-          <button type="button" class="diff-btn is-active" data-difficulty="arcade">Arcade</button>
-          <button type="button" class="diff-btn" data-difficulty="overdrive">Overdrive</button>
+        <div class="selector-stack">
+          <div class="segmented-row" role="group" aria-label="Select game mode">
+            <button type="button" class="seg-btn is-active" data-mode="classic">Classic</button>
+            <button type="button" class="seg-btn" data-mode="zen">Zen</button>
+            <button type="button" class="seg-btn" data-mode="time">Time Attack</button>
+          </div>
+
+          <div class="segmented-row" role="group" aria-label="Select difficulty">
+            <button type="button" class="diff-btn" data-difficulty="chill">Chill</button>
+            <button type="button" class="diff-btn is-active" data-difficulty="arcade">Arcade</button>
+            <button type="button" class="diff-btn" data-difficulty="overdrive">Overdrive</button>
+          </div>
         </div>
 
         <div class="title-actions">
           <button type="button" class="primary-cta" id="btn-start">Start Game</button>
-          <button type="button" class="ghost-cta" id="btn-title-mute">Sound On</button>
+          <button type="button" class="secondary-cta" id="btn-open-locker">
+            Skins <span class="btn-meta" id="locker-progress">1/7</span>
+          </button>
+          <button type="button" class="secondary-cta" id="btn-open-scores">Top 10</button>
+          <button type="button" class="ghost-cta" id="btn-open-audio">Audio</button>
         </div>
 
         <div class="title-stats" id="title-stats">
           <span>Best: <strong id="title-best">0</strong></span>
           <span aria-hidden="true">·</span>
           <span>Top Combo: <strong id="title-combo">0x</strong></span>
+          <span aria-hidden="true">·</span>
+          <span>Bosses: <strong id="title-bosses">0</strong></span>
           <span aria-hidden="true">·</span>
           <span>Played: <strong id="title-played">0</strong></span>
         </div>
@@ -120,7 +183,28 @@
     <section class="overlay" id="screen-pause" aria-label="Game paused" hidden>
       <div class="modal-card">
         <h2 class="modal-title">Paused</h2>
-        <p class="modal-copy">Take a breather. Your streak is safe.</p>
+        <p class="modal-copy">Synth track and pulse timers are on hold.</p>
+        <div class="audio-panel">
+          <div class="style-row" role="group" aria-label="Synthwave track style">
+            <button type="button" class="style-btn is-active" data-music-style="outrun">Outrun</button>
+            <button type="button" class="style-btn" data-music-style="midnight">Midnight</button>
+            <button type="button" class="style-btn" data-music-style="hyperdrive">Hyperdrive</button>
+          </div>
+          <label class="vol-row">
+            <span class="vol-label">Music</span>
+            <input type="range" id="pause-music-vol" min="0" max="100" step="1" value="55">
+            <span class="vol-val" id="pause-music-val">55%</span>
+          </label>
+          <label class="vol-row">
+            <span class="vol-label">SFX</span>
+            <input type="range" id="pause-sfx-vol" min="0" max="100" step="1" value="80">
+            <span class="vol-val" id="pause-sfx-val">80%</span>
+          </label>
+        </div>
+        <div class="audio-toggles">
+          <button type="button" class="secondary-cta" id="btn-pause-music">Music On</button>
+          <button type="button" class="secondary-cta" id="btn-pause-sfx">SFX On</button>
+        </div>
         <div class="modal-actions">
           <button type="button" class="primary-cta" id="btn-resume">Resume</button>
           <button type="button" class="secondary-cta" id="btn-pause-restart">Restart</button>
@@ -136,6 +220,16 @@
         <h2 class="modal-score" id="gameover-score">0</h2>
         <p class="modal-copy" id="gameover-sub">Circuit blown on Phase 1</p>
 
+        <div class="unlock-callout" id="unlock-callout" hidden></div>
+
+        <form class="initials-form" id="initials-form" hidden>
+          <label class="initials-label" for="initials-input">Top 10 Finish — enter initials</label>
+          <div class="initials-row">
+            <input type="text" id="initials-input" class="initials-input" maxlength="3" placeholder="ACE" autocomplete="off" spellcheck="false" aria-label="Player initials">
+            <button type="submit" class="primary-cta compact">Save Score</button>
+          </div>
+        </form>
+
         <div class="summary-grid">
           <div class="summary-item">
             <span class="summary-label">Best</span>
@@ -150,14 +244,110 @@
             <span class="summary-val" id="gameover-accuracy">0%</span>
           </div>
           <div class="summary-item">
-            <span class="summary-label">Phase</span>
-            <span class="summary-val" id="gameover-phase">1</span>
+            <span class="summary-label" id="gameover-fourth-label">Phase</span>
+            <span class="summary-val" id="gameover-fourth-val">1</span>
           </div>
         </div>
 
         <div class="modal-actions">
           <button type="button" class="primary-cta" id="btn-play-again">Play Again</button>
+          <button type="button" class="secondary-cta" id="btn-gameover-scores">Top 10</button>
           <button type="button" class="ghost-cta" id="btn-gameover-menu">Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Skins Locker Modal -->
+    <section class="overlay" id="screen-locker" aria-label="Neon button skins locker" hidden>
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title left">Skin Locker</h2>
+            <p class="modal-copy left" id="locker-subtitle">Unlock neon tube styles by hitting score and combo milestones.</p>
+          </div>
+          <button type="button" class="hud-btn" id="btn-close-locker" aria-label="Close skins locker">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="locker-grid" id="locker-grid"></div>
+      </div>
+    </section>
+
+    <!-- Top 10 Leaderboard Modal -->
+    <section class="overlay" id="screen-leaderboard" aria-label="Top 10 leaderboard" hidden>
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title left">Top 10 Scores</h2>
+            <p class="modal-copy left">Saved locally in your browser.</p>
+          </div>
+          <button type="button" class="hud-btn" id="btn-close-scores" aria-label="Close leaderboard">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="lb-table-wrap" id="lb-table-wrap"></div>
+
+        <div class="modal-actions split">
+          <button type="button" class="ghost-cta danger-text" id="btn-clear-scores">Clear Scores</button>
+          <button type="button" class="primary-cta compact" id="btn-scores-done">Done</button>
+        </div>
+      </div>
+    </section>
+    <!-- Audio Settings Modal -->
+    <section class="overlay" id="screen-audio" aria-label="Audio settings" hidden>
+      <div class="modal-card">
+        <div class="modal-header full-width">
+          <div>
+            <h2 class="modal-title left">Audio Studio</h2>
+            <p class="modal-copy left">Pick your synthwave track and tune levels.</p>
+          </div>
+          <button type="button" class="hud-btn" id="btn-close-audio" aria-label="Close audio settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="audio-panel">
+          <div class="style-list" role="group" aria-label="Synthwave track style">
+            <button type="button" class="style-card is-active" data-music-style="outrun">
+              <span class="style-card-name">Outrun</span>
+              <span class="style-card-desc">Classic driving 80s bass &amp; punchy kick</span>
+            </button>
+            <button type="button" class="style-card" data-music-style="midnight">
+              <span class="style-card-name">Midnight</span>
+              <span class="style-card-desc">Moody nocturnal pulse &amp; shimmering pads</span>
+            </button>
+            <button type="button" class="style-card" data-music-style="hyperdrive">
+              <span class="style-card-name">Hyperdrive</span>
+              <span class="style-card-desc">High-energy bright neon arpeggios</span>
+            </button>
+          </div>
+
+          <label class="vol-row">
+            <span class="vol-label">Music</span>
+            <input type="range" id="title-music-vol" min="0" max="100" step="1" value="55">
+            <span class="vol-val" id="title-music-val">55%</span>
+          </label>
+          <label class="vol-row">
+            <span class="vol-label">SFX</span>
+            <input type="range" id="title-sfx-vol" min="0" max="100" step="1" value="80">
+            <span class="vol-val" id="title-sfx-val">80%</span>
+          </label>
+        </div>
+
+        <div class="modal-actions split">
+          <button type="button" class="secondary-cta" id="btn-audio-preview">Preview Track</button>
+          <button type="button" class="primary-cta compact" id="btn-audio-done">Done</button>
         </div>
       </div>
     </section>

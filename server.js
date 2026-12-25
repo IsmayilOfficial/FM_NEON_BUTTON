@@ -31,6 +31,14 @@ app.get('/audio.js', (_req, res) => {
   res.sendFile(path.join(__dirname, 'audio.js'));
 });
 
+app.get('/skins.js', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'skins.js'));
+});
+
+app.get('/storage.js', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'storage.js'));
+});
+
 app.get('/pic1.png', (_req, res) => {
   res.sendFile(path.join(__dirname, 'pic1.png'));
 });

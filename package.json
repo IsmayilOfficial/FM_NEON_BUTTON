@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js && node --check game.js && node --check audio.js",
-    "lint": "node --check server.js && node --check game.js && node --check audio.js"
+    "build": "node --check server.js && node --check game.js && node --check audio.js && node --check skins.js && node --check storage.js",
+    "lint": "node --check server.js && node --check game.js && node --check audio.js && node --check skins.js && node --check storage.js"
   },
   "dependencies": {
     "express": "^5.3.0"
