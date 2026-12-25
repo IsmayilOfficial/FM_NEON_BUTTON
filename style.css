@@ -459,6 +459,28 @@ input:focus-visible {
   animation: starlight-shift 3.6s linear infinite;
 }
 
+.neon-button.skin-overlord {
+  border-radius: 6px;
+  border-width: 5px;
+  border-color: #ff3b5c;
+  color: #ff5c7c;
+  background: rgba(24, 6, 12, 0.65);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 212, 59, 0.45),
+    inset 0 0 0.7em 0 #ff3b5c,
+    0 0 0.9em 0 #ff3b5c;
+}
+
+.neon-button.skin-solstice {
+  border-radius: 14px;
+  border-color: #ffd43b;
+  color: #ffd43b;
+  background: rgba(28, 20, 6, 0.52);
+  box-shadow:
+    inset 0 0 0.55em 0 #ffd43b,
+    0 0 0.85em 0 #ff922b;
+}
+
 @keyframes starlight-shift {
   0%, 100% { filter: hue-rotate(0deg); }
   50% { filter: hue-rotate(48deg); }
@@ -819,9 +841,27 @@ input:focus-visible {
 
 .selector-stack {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.mode-row {
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
+}
+
+.mode-context {
+  margin: -4px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--clr-neon);
+  font-variant-numeric: tabular-nums;
+}
+
+.mode-context[hidden] {
+  display: none;
 }
 
 .segmented-row {
@@ -1302,11 +1342,22 @@ input:focus-visible {
 }
 
 .boss-track {
+  position: relative;
   width: 100%;
   height: 8px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
   overflow: hidden;
+}
+
+.boss-phase-mark {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.55);
+  z-index: 2;
 }
 
 .boss-fill {
@@ -1320,6 +1371,15 @@ input:focus-visible {
 
 .game-shell.is-boss {
   box-shadow: inset 0 0 120px rgba(255, 59, 92, 0.34);
+}
+
+.game-shell.is-boss-enraged .boss-bar {
+  border-color: #ffd43b;
+  box-shadow: 0 0 28px rgba(255, 143, 0, 0.45);
+}
+
+.game-shell.is-boss-enraged .boss-title {
+  color: #ffd43b;
 }
 
 /* ---------------- 1-2-3 Chain Sequence Nodes ---------------- */
@@ -1514,6 +1574,163 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 50%;
   background: var(--clr-neon);
   border: 2px solid #0d0f16;
+}
+
+/* ---------------- Theme Swatches, Share Card & Access ---------------- */
+.locker-tabs,
+.lb-filter-row {
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+
+.theme-swatch {
+  position: relative;
+  height: 76px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+}
+
+.theme-swatch-sun {
+  position: absolute;
+  top: 12px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  opacity: 0.88;
+}
+
+.theme-swatch-grid {
+  position: relative;
+  width: 100%;
+  height: 34px;
+  border-top: 1.5px solid currentColor;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 18px, rgba(255, 255, 255, 0.14) 18px 19px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent);
+}
+
+.share-preview {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+
+.share-preview[hidden] {
+  display: none;
+}
+
+.share-preview-img {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  display: block;
+}
+
+.share-preview-status {
+  margin: 0;
+  font-size: 12px;
+  color: var(--clr-neon);
+  font-weight: 600;
+}
+
+.access-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.access-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  text-align: left;
+}
+
+.access-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.access-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.access-desc {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.access-toggle {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--clr-neon);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* ---------------- Accessibility Modes ---------------- */
+.game-shell.is-reduced-flash {
+  transition: none;
+}
+
+.game-shell.is-reduced-flash.is-shaking,
+.game-shell.is-reduced-flash .decoy-button,
+.game-shell.is-reduced-flash .target-button.is-miss,
+.game-shell.is-reduced-flash .powerup-token,
+.game-shell.is-reduced-flash .chain-node.is-next,
+.game-shell.is-reduced-flash .neon-button.skin-starlight {
+  animation: none;
+}
+
+.game-shell.is-reduced-flash.is-beat-pulse {
+  background-image: radial-gradient(circle at 50% 45%, rgba(var(--clr-neon-rgb), 0.12) 0%, transparent 62%);
+}
+
+.game-shell.is-reduced-flash .neon-button::before {
+  opacity: 0.32;
+}
+
+.game-shell.is-high-contrast {
+  --clr-bg: #07090e;
+  --text-secondary: #e2e8f0;
+  --text-muted: #cbd5e1;
+  --border-subtle: rgba(255, 255, 255, 0.34);
+}
+
+.game-shell.is-high-contrast .neon-button,
+.game-shell.is-high-contrast .chain-node,
+.game-shell.is-high-contrast .decoy-button {
+  background: #07090e;
+  border-width: 4px;
+  text-shadow: none;
+}
+
+.game-shell.is-high-contrast .hud {
+  background: rgba(7, 9, 14, 0.86);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.game-shell.is-high-contrast .boss-bar {
+  background: #07090e;
+  border-width: 2px;
 }
 
 @media (max-width: 760px) {

@@ -39,6 +39,14 @@ app.get('/storage.js', (_req, res) => {
   res.sendFile(path.join(__dirname, 'storage.js'));
 });
 
+app.get('/themes.js', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'themes.js'));
+});
+
+app.get('/scorecard.js', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'scorecard.js'));
+});
+
 app.get('/pic1.png', (_req, res) => {
   res.sendFile(path.join(__dirname, 'pic1.png'));
 });

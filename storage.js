@@ -2,6 +2,7 @@ export const STORAGE_KEYS = {
   stats: 'neon-pulse:stats:v2',
   leaderboard: 'neon-pulse:leaderboard:v1',
   skins: 'neon-pulse:skins:v1',
+  themes: 'neon-pulse:themes:v1',
   prefs: 'neon-pulse:prefs:v1'
 };
 
@@ -14,7 +15,12 @@ const DEFAULT_STATS = {
   gamesPlayed: 0,
   timeAttackFinished: 0,
   feverTriggers: 0,
-  bossesDefeated: 0
+  bossesDefeated: 0,
+  bossRushBestWave: 0,
+  dailyStreak: 0,
+  dailyLastCompletedDate: null,
+  dailyCompletedCount: 0,
+  dailyBestByDate: {}
 };
 
 const DEFAULT_PREFS = {
@@ -23,7 +29,10 @@ const DEFAULT_PREFS = {
   sfxMuted: false,
   musicVol: 0.55,
   sfxVol: 0.8,
-  musicStyle: 'outrun'
+  musicStyle: 'outrun',
+  reducedFlash: false,
+  highContrast: false,
+  colorblindCues: false
 };
 
 function safeRead(key, fallback) {
@@ -49,9 +58,25 @@ export function scoreKey(mode, difficulty) {
   return `${mode}:${difficulty}`;
 }
 
+export function getTodayDateKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getYesterdayDateKey() {
+  const now = new Date();
+  now.setDate(now.getDate() - 1);
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function loadStats() {
   const raw = safeRead(STORAGE_KEYS.stats, {});
-  // Migrate v1 stats smoothly if present
   const v1 = safeRead('neon-pulse:stats:v1', null);
   const bestByKey = { ...(raw.bestByKey || {}) };
   if (v1 && v1.bestByDiff) {
@@ -72,7 +97,12 @@ export function loadStats() {
     gamesPlayed: Math.max(Number(raw.gamesPlayed) || 0, Number(v1?.gamesPlayed) || 0),
     timeAttackFinished: Number(raw.timeAttackFinished) || 0,
     feverTriggers: Number(raw.feverTriggers) || 0,
-    bossesDefeated: Number(raw.bossesDefeated) || 0
+    bossesDefeated: Number(raw.bossesDefeated) || 0,
+    bossRushBestWave: Number(raw.bossRushBestWave) || 0,
+    dailyStreak: Number(raw.dailyStreak) || 0,
+    dailyLastCompletedDate: typeof raw.dailyLastCompletedDate === 'string' ? raw.dailyLastCompletedDate : null,
+    dailyCompletedCount: Number(raw.dailyCompletedCount) || 0,
+    dailyBestByDate: raw.dailyBestByDate && typeof raw.dailyBestByDate === 'object' ? { ...raw.dailyBestByDate } : {}
   };
 }
 
@@ -139,6 +169,22 @@ export function saveSkinState(skinState) {
   return safeWrite(STORAGE_KEYS.skins, skinState);
 }
 
+export function loadThemeState() {
+  const raw = safeRead(STORAGE_KEYS.themes, {});
+  const unlocked = Array.isArray(raw.unlocked) ? raw.unlocked : [];
+  if (!unlocked.includes('grid-classic')) unlocked.unshift('grid-classic');
+  return {
+    equipped: typeof raw.equipped === 'string' && unlocked.includes(raw.equipped)
+      ? raw.equipped
+      : 'grid-classic',
+    unlocked: Array.from(new Set(unlocked))
+  };
+}
+
+export function saveThemeState(themeState) {
+  return safeWrite(STORAGE_KEYS.themes, themeState);
+}
+
 export function loadPrefs() {
   const raw = safeRead(STORAGE_KEYS.prefs, {});
   const validStyle = ['outrun', 'midnight', 'hyperdrive'].includes(raw.musicStyle)
@@ -152,7 +198,10 @@ export function loadPrefs() {
     sfxMuted: Boolean(raw.sfxMuted),
     musicVol: typeof raw.musicVol === 'number' ? raw.musicVol : DEFAULT_PREFS.musicVol,
     sfxVol: typeof raw.sfxVol === 'number' ? raw.sfxVol : DEFAULT_PREFS.sfxVol,
-    musicStyle: validStyle
+    musicStyle: validStyle,
+    reducedFlash: Boolean(raw.reducedFlash),
+    highContrast: Boolean(raw.highContrast),
+    colorblindCues: Boolean(raw.colorblindCues)
   };
 }
 
@@ -161,5 +210,5 @@ export function savePrefs(prefs) {
 }
 
 export function getDefaultStats() {
-  return { ...DEFAULT_STATS, bestByKey: {} };
+  return { ...DEFAULT_STATS, bestByKey: {}, dailyBestByDate: {} };
 }

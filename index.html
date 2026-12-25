@@ -86,10 +86,11 @@
     <!-- Boss Overload HP Bar -->
     <div class="boss-bar" id="boss-bar" hidden aria-label="Boss Overload health">
       <div class="boss-bar-head">
-        <span class="boss-title" id="boss-title">Boss Overload</span>
+        <span class="boss-title" id="boss-title">Boss Overload · Lv.1</span>
         <span class="boss-hp-text" id="boss-hp-text">8 / 8</span>
       </div>
       <div class="boss-track">
+        <div class="boss-phase-mark" aria-hidden="true"></div>
         <div class="boss-fill" id="boss-fill"></div>
       </div>
     </div>
@@ -141,14 +142,16 @@
 
         <h1 class="game-title">Neon Pulse</h1>
         <p class="game-subtitle">
-          Lock in single taps, double-tap chords, hold-charge beams, and 1-2-3 chain sequences to a live synthwave track—then survive the Boss Overload finale.
+          Hit single taps, double-tap chords, hold beams, and 1-2-3 chains to a live synthwave beat—challenge Daily runs or survive Boss Rush.
         </p>
 
         <div class="selector-stack">
-          <div class="segmented-row" role="group" aria-label="Select game mode">
+          <div class="segmented-row mode-row" role="group" aria-label="Select game mode">
             <button type="button" class="seg-btn is-active" data-mode="classic">Classic</button>
             <button type="button" class="seg-btn" data-mode="zen">Zen</button>
             <button type="button" class="seg-btn" data-mode="time">Time Attack</button>
+            <button type="button" class="seg-btn" data-mode="bossrush">Boss Rush</button>
+            <button type="button" class="seg-btn" data-mode="daily">Daily</button>
           </div>
 
           <div class="segmented-row" role="group" aria-label="Select difficulty">
@@ -158,13 +161,16 @@
           </div>
         </div>
 
+        <p class="mode-context" id="mode-context" hidden></p>
+
         <div class="title-actions">
           <button type="button" class="primary-cta" id="btn-start">Start Game</button>
           <button type="button" class="secondary-cta" id="btn-open-locker">
-            Skins <span class="btn-meta" id="locker-progress">1/7</span>
+            Locker <span class="btn-meta" id="locker-progress">2/15</span>
           </button>
           <button type="button" class="secondary-cta" id="btn-open-scores">Top 10</button>
           <button type="button" class="ghost-cta" id="btn-open-audio">Audio</button>
+          <button type="button" class="ghost-cta" id="btn-open-access">Access</button>
         </div>
 
         <div class="title-stats" id="title-stats">
@@ -173,6 +179,8 @@
           <span>Top Combo: <strong id="title-combo">0x</strong></span>
           <span aria-hidden="true">·</span>
           <span>Bosses: <strong id="title-bosses">0</strong></span>
+          <span aria-hidden="true">·</span>
+          <span>Daily Streak: <strong id="title-streak">0d</strong></span>
           <span aria-hidden="true">·</span>
           <span>Played: <strong id="title-played">0</strong></span>
         </div>
@@ -204,6 +212,7 @@
         <div class="audio-toggles">
           <button type="button" class="secondary-cta" id="btn-pause-music">Music On</button>
           <button type="button" class="secondary-cta" id="btn-pause-sfx">SFX On</button>
+          <button type="button" class="secondary-cta" id="btn-pause-access">Access</button>
         </div>
         <div class="modal-actions">
           <button type="button" class="primary-cta" id="btn-resume">Resume</button>
@@ -244,33 +253,44 @@
             <span class="summary-val" id="gameover-accuracy">0%</span>
           </div>
           <div class="summary-item">
-            <span class="summary-label" id="gameover-fourth-label">Phase</span>
-            <span class="summary-val" id="gameover-fourth-val">1</span>
+            <span class="summary-label" id="gameover-fourth-label">Bosses Cleared</span>
+            <span class="summary-val" id="gameover-fourth-val">0</span>
           </div>
+        </div>
+
+        <div class="share-preview" id="share-preview" hidden>
+          <img id="share-preview-img" class="share-preview-img" alt="Shareable Neon Pulse score card preview">
+          <p class="share-preview-status" id="share-preview-status">Score card saved as PNG</p>
         </div>
 
         <div class="modal-actions">
           <button type="button" class="primary-cta" id="btn-play-again">Play Again</button>
+          <button type="button" class="secondary-cta" id="btn-share-card">Share Card</button>
           <button type="button" class="secondary-cta" id="btn-gameover-scores">Top 10</button>
           <button type="button" class="ghost-cta" id="btn-gameover-menu">Menu</button>
         </div>
       </div>
     </section>
 
-    <!-- Skins Locker Modal -->
-    <section class="overlay" id="screen-locker" aria-label="Neon button skins locker" hidden>
+    <!-- Skins & Themes Locker Modal -->
+    <section class="overlay" id="screen-locker" aria-label="Neon Locker" hidden>
       <div class="modal-card modal-wide">
         <div class="modal-header">
           <div>
-            <h2 class="modal-title left">Skin Locker</h2>
-            <p class="modal-copy left" id="locker-subtitle">Unlock neon tube styles by hitting score and combo milestones.</p>
+            <h2 class="modal-title left">Neon Locker</h2>
+            <p class="modal-copy left" id="locker-subtitle">Unlock button tubes and arena floor themes by hitting milestones.</p>
           </div>
-          <button type="button" class="hud-btn" id="btn-close-locker" aria-label="Close skins locker">
+          <button type="button" class="hud-btn" id="btn-close-locker" aria-label="Close locker">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
             </svg>
           </button>
+        </div>
+
+        <div class="segmented-row locker-tabs" role="tablist" aria-label="Locker categories">
+          <button type="button" class="seg-btn is-active" id="tab-locker-skins" role="tab" aria-selected="true" data-locker-tab="skins">Tube Skins</button>
+          <button type="button" class="seg-btn" id="tab-locker-themes" role="tab" aria-selected="false" data-locker-tab="themes">Arena Themes</button>
         </div>
 
         <div class="locker-grid" id="locker-grid"></div>
@@ -293,6 +313,14 @@
           </button>
         </div>
 
+        <div class="segmented-row lb-filter-row" role="group" aria-label="Filter leaderboard by mode">
+          <button type="button" class="seg-btn is-active" data-lb-filter="all">All</button>
+          <button type="button" class="seg-btn" data-lb-filter="classic">Classic</button>
+          <button type="button" class="seg-btn" data-lb-filter="time">Time Attack</button>
+          <button type="button" class="seg-btn" data-lb-filter="bossrush">Boss Rush</button>
+          <button type="button" class="seg-btn" data-lb-filter="daily">Daily</button>
+        </div>
+
         <div class="lb-table-wrap" id="lb-table-wrap"></div>
 
         <div class="modal-actions split">
@@ -301,6 +329,7 @@
         </div>
       </div>
     </section>
+
     <!-- Audio Settings Modal -->
     <section class="overlay" id="screen-audio" aria-label="Audio settings" hidden>
       <div class="modal-card">
@@ -348,6 +377,55 @@
         <div class="modal-actions split">
           <button type="button" class="secondary-cta" id="btn-audio-preview">Preview Track</button>
           <button type="button" class="primary-cta compact" id="btn-audio-done">Done</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Accessibility Settings Modal -->
+    <section class="overlay" id="screen-access" aria-label="Accessibility options" hidden>
+      <div class="modal-card">
+        <div class="modal-header full-width">
+          <div>
+            <h2 class="modal-title left">Accessibility</h2>
+            <p class="modal-copy left">Adjust visual comfort, contrast, and timing cues.</p>
+          </div>
+          <button type="button" class="hud-btn" id="btn-close-access" aria-label="Close accessibility options">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="access-list">
+          <label class="access-item">
+            <div class="access-copy">
+              <span class="access-name">Reduced Flash &amp; Shake</span>
+              <span class="access-desc">Disables screen shake, strobe decoy flicker, and intense flash pulses.</span>
+            </div>
+            <input type="checkbox" class="access-toggle" id="opt-reduced-flash">
+          </label>
+
+          <label class="access-item">
+            <div class="access-copy">
+              <span class="access-name">High Contrast Mode</span>
+              <span class="access-desc">Boosts HUD legibility, adds solid button backing, and dims background grid.</span>
+            </div>
+            <input type="checkbox" class="access-toggle" id="opt-high-contrast">
+          </label>
+
+          <label class="access-item">
+            <div class="access-copy">
+              <span class="access-name">Colorblind Shape Cues</span>
+              <span class="access-desc">Adds distinct shape symbols and ring line patterns to beat types.</span>
+            </div>
+            <input type="checkbox" class="access-toggle" id="opt-colorblind-cues">
+          </label>
+        </div>
+
+        <div class="modal-actions split">
+          <button type="button" class="ghost-cta" id="btn-access-reset">Reset Defaults</button>
+          <button type="button" class="primary-cta compact" id="btn-access-done">Done</button>
         </div>
       </div>
     </section>

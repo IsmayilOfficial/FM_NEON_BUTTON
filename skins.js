@@ -61,6 +61,24 @@ export const SKINS = [
     className: 'skin-starlight',
     check: (stats) => stats.feverTriggers >= 2,
     progress: (stats) => `${Math.min(stats.feverTriggers, 2)} / 2 fevers`
+  },
+  {
+    id: 'overlord',
+    name: 'Crimson Overlord',
+    requirement: 'Defeat 2 Bosses across runs',
+    description: 'Heavy armored plasma bezel forged in Boss Overload.',
+    className: 'skin-overlord',
+    check: (stats) => stats.bossesDefeated >= 2,
+    progress: (stats) => `${Math.min(stats.bossesDefeated || 0, 2)} / 2 bosses`
+  },
+  {
+    id: 'solstice',
+    name: 'Solar Daily',
+    requirement: 'Complete 1 Daily Challenge',
+    description: 'Gold-plated precision tube awarded for Daily clears.',
+    className: 'skin-solstice',
+    check: (stats) => stats.dailyCompletedCount >= 1,
+    progress: (stats) => `${Math.min(stats.dailyCompletedCount || 0, 1)} / 1 daily`
   }
 ];
 

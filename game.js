@@ -1,23 +1,31 @@
 import { sound } from './audio.js';
 import { SKINS, evaluateNewUnlocks, getSkinById } from './skins.js';
+import { ARENA_THEMES, evaluateThemeUnlocks, getThemeById } from './themes.js';
+import { renderScoreCardDataUrl, shareOrDownloadScoreCard } from './scorecard.js';
 import {
   addLeaderboardEntry,
   clearLeaderboard,
+  getTodayDateKey,
+  getYesterdayDateKey,
   loadLeaderboard,
   loadPrefs,
   loadSkinState,
   loadStats,
+  loadThemeState,
   qualifiesForLeaderboard,
   savePrefs,
   saveSkinState,
   saveStats,
+  saveThemeState,
   scoreKey
 } from './storage.js';
 
 const MODES = {
   classic: { label: 'Classic' },
   zen: { label: 'Zen' },
-  time: { label: 'Time Attack', durationSec: 60 }
+  time: { label: 'Time Attack', durationSec: 60 },
+  bossrush: { label: 'Boss Rush' },
+  daily: { label: 'Daily Challenge', goalScore: 2000 }
 };
 
 const DIFFICULTIES = {
@@ -32,6 +40,14 @@ const PHASES = [
   { id: 3, name: 'Solar Surge', minHits: 14, neon: '#ffaa00', rgb: '255, 170, 0', bg: '#221810', move: true, decoys: false, chains: true, speedFactor: 0.84, bpmAdd: 12 },
   { id: 4, name: 'Faulty Signals', minHits: 24, neon: '#ff1493', rgb: '255, 20, 147', bg: '#231020', move: true, decoys: true, chains: true, speedFactor: 0.77, bpmAdd: 18 },
   { id: 5, name: 'Boss Overload', minHits: 34, neon: '#ff3b5c', rgb: '255, 59, 92', bg: '#1e0b14', move: true, decoys: true, chains: true, speedFactor: 0.71, bpmAdd: 24 }
+];
+
+const BOSS_NAMES = [
+  'Neon Sentinel',
+  'Prism Hydra',
+  'Solar Warden',
+  'Hyperion Core',
+  'Circuit Overlord'
 ];
 
 const OVERDRIVE_COLORS = [
@@ -95,9 +111,12 @@ const el = {
   screenLocker: document.getElementById('screen-locker'),
   screenLeaderboard: document.getElementById('screen-leaderboard'),
   screenAudio: document.getElementById('screen-audio'),
+  screenAccess: document.getElementById('screen-access'),
+  modeContext: document.getElementById('mode-context'),
   titleBest: document.getElementById('title-best'),
   titleCombo: document.getElementById('title-combo'),
   titleBosses: document.getElementById('title-bosses'),
+  titleStreak: document.getElementById('title-streak'),
   titlePlayed: document.getElementById('title-played'),
   lockerProgress: document.getElementById('locker-progress'),
   lockerSubtitle: document.getElementById('locker-subtitle'),
@@ -115,6 +134,14 @@ const el = {
   btnCloseAudio: document.getElementById('btn-close-audio'),
   btnAudioDone: document.getElementById('btn-audio-done'),
   btnAudioPreview: document.getElementById('btn-audio-preview'),
+  btnOpenAccess: document.getElementById('btn-open-access'),
+  btnPauseAccess: document.getElementById('btn-pause-access'),
+  btnCloseAccess: document.getElementById('btn-close-access'),
+  btnAccessDone: document.getElementById('btn-access-done'),
+  btnAccessReset: document.getElementById('btn-access-reset'),
+  optReducedFlash: document.getElementById('opt-reduced-flash'),
+  optHighContrast: document.getElementById('opt-high-contrast'),
+  optColorblindCues: document.getElementById('opt-colorblind-cues'),
   titleMusicVol: document.getElementById('title-music-vol'),
   titleMusicVal: document.getElementById('title-music-val'),
   titleSfxVol: document.getElementById('title-sfx-vol'),
@@ -136,6 +163,10 @@ const el = {
   btnPauseRestart: document.getElementById('btn-pause-restart'),
   btnPauseMenu: document.getElementById('btn-pause-menu'),
   btnPlayAgain: document.getElementById('btn-play-again'),
+  btnShareCard: document.getElementById('btn-share-card'),
+  sharePreview: document.getElementById('share-preview'),
+  sharePreviewImg: document.getElementById('share-preview-img'),
+  sharePreviewStatus: document.getElementById('share-preview-status'),
   btnGameoverScores: document.getElementById('btn-gameover-scores'),
   btnGameoverMenu: document.getElementById('btn-gameover-menu'),
   gameoverKicker: document.getElementById('gameover-kicker'),
@@ -157,14 +188,21 @@ const game = {
   state: 'TITLE_MENU',
   mode: 'classic',
   difficulty: 'arcade',
+  lockerTab: 'skins',
+  lbFilter: 'all',
   stats: loadStats(),
   skinState: loadSkinState(),
+  themeState: loadThemeState(),
   prefs: loadPrefs(),
   leaderboard: loadLeaderboard(),
   lastSavedScoreId: null,
+  lastRunSummary: null,
   clearConfirmArmed: false,
   runUnlocks: [],
   previewingTrack: false,
+  rng: Math.random,
+  dailyDate: getTodayDateKey(),
+  dailyGoalMet: false,
 
   // Run state
   score: 0,
@@ -181,11 +219,13 @@ const game = {
   currentNeon: PHASES[0].neon,
   currentRgb: PHASES[0].rgb,
 
-  // Boss Overload state
+  // Boss Overload / Boss Rush state
   bossActive: false,
+  bossEnraged: false,
   bossLevel: 1,
   bossHp: 8,
   bossMaxHp: 8,
+  bossesClearedThisRun: 0,
   nextBossAtHits: 34,
 
   // Power-ups & Fever
@@ -201,7 +241,7 @@ const game = {
   beatsUntilToken: 7,
 
   // Active beat state
-  beatType: 'single', // 'single' | 'double' | 'hold' | 'chain'
+  beatType: 'single',
   isBonusBeat: false,
   doubleTapCount: 0,
   beatProgress: 0,
@@ -245,6 +285,40 @@ const game = {
 
 function clamp(v, min, max) {
   return Math.min(max, Math.max(min, v));
+}
+
+function hashSeed(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function createSeededRng(seedStr) {
+  let a = hashSeed(seedStr) || 1;
+  return function nextRand() {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function rand() {
+  return game.rng();
+}
+
+function getDailyGoal() {
+  if (game.difficulty === 'chill') return 1600;
+  if (game.difficulty === 'overdrive') return 2600;
+  return 2000;
+}
+
+function getBossName(level) {
+  return BOSS_NAMES[(level - 1) % BOSS_NAMES.length];
 }
 
 function getSafeBounds() {
@@ -294,12 +368,22 @@ function positionNode(node, x, y) {
 }
 
 function setTheme(neon, rgb, bg) {
-  game.currentNeon = neon;
-  game.currentRgb = rgb;
+  const activeArena = getThemeById(game.themeState.equipped);
+  const useArenaOverride = activeArena.id !== 'grid-classic' && !game.bossActive;
+  const finalNeon = useArenaOverride && activeArena.neon ? activeArena.neon : neon;
+  const finalRgb = useArenaOverride && activeArena.rgb ? activeArena.rgb : rgb;
+  const finalBg = game.prefs.highContrast
+    ? '#07090e'
+    : activeArena.id !== 'grid-classic'
+    ? activeArena.bg
+    : bg;
+
+  game.currentNeon = finalNeon;
+  game.currentRgb = finalRgb;
   const root = document.documentElement.style;
-  root.setProperty('--clr-neon', neon);
-  root.setProperty('--clr-neon-rgb', rgb);
-  if (bg) root.setProperty('--clr-bg', bg);
+  root.setProperty('--clr-neon', finalNeon);
+  root.setProperty('--clr-neon-rgb', finalRgb);
+  if (finalBg) root.setProperty('--clr-bg', finalBg);
 }
 
 function applyEquippedSkin() {
@@ -309,7 +393,26 @@ function applyEquippedSkin() {
     node.classList.remove(...allSkinClasses);
     node.classList.add(skin.className);
   });
-  el.lockerProgress.textContent = `${game.skinState.unlocked.length}/${SKINS.length}`;
+  updateLockerProgress();
+}
+
+function updateLockerProgress() {
+  const unlockedTotal = game.skinState.unlocked.length + game.themeState.unlocked.length;
+  const catalogTotal = SKINS.length + ARENA_THEMES.length;
+  el.lockerProgress.textContent = `${unlockedTotal}/${catalogTotal}`;
+}
+
+function applyAccessibilityPrefs() {
+  el.shell.classList.toggle('is-reduced-flash', Boolean(game.prefs.reducedFlash));
+  el.shell.classList.toggle('is-high-contrast', Boolean(game.prefs.highContrast));
+  el.shell.classList.toggle('is-cb-cues', Boolean(game.prefs.colorblindCues));
+
+  el.optReducedFlash.checked = Boolean(game.prefs.reducedFlash);
+  el.optHighContrast.checked = Boolean(game.prefs.highContrast);
+  el.optColorblindCues.checked = Boolean(game.prefs.colorblindCues);
+
+  const phase = PHASES[game.phaseIndex] || PHASES[0];
+  setTheme(phase.neon, phase.rgb, phase.bg);
 }
 
 function syncAudioUI() {
@@ -348,8 +451,9 @@ function syncAudioUI() {
 function syncTrackTempo() {
   const diff = DIFFICULTIES[game.difficulty];
   const phase = PHASES[game.phaseIndex];
+  const enragedAdd = game.bossEnraged ? 8 : 0;
   sound.setTrackState({
-    bpm: diff.baseBpm + phase.bpmAdd + (game.bossLevel - 1) * 4,
+    bpm: diff.baseBpm + phase.bpmAdd + (game.bossLevel - 1) * 4 + enragedAdd,
     phaseId: phase.id,
     slowMo: game.slowMoTimeLeft > 0,
     fever: game.feverTimeLeft > 0,
@@ -363,8 +467,24 @@ function syncTitleStats() {
   el.titleBest.textContent = best.toLocaleString();
   el.titleCombo.textContent = `${game.stats.maxCombo}x`;
   el.titleBosses.textContent = String(game.stats.bossesDefeated || 0);
+  el.titleStreak.textContent = `${game.stats.dailyStreak || 0}d`;
   el.titlePlayed.textContent = String(game.stats.gamesPlayed);
-  el.lockerProgress.textContent = `${game.skinState.unlocked.length}/${SKINS.length}`;
+  updateLockerProgress();
+
+  const today = getTodayDateKey();
+  if (game.mode === 'daily') {
+    const todayBest = game.stats.dailyBestByDate[today] || 0;
+    const cleared = game.stats.dailyLastCompletedDate === today;
+    el.modeContext.hidden = false;
+    el.modeContext.textContent = cleared
+      ? `Daily ${today} cleared · Best ${todayBest.toLocaleString()} pts · Streak ${game.stats.dailyStreak || 0}d`
+      : `Daily ${today} · Target ${getDailyGoal().toLocaleString()} pts · Today's best ${todayBest.toLocaleString()}`;
+  } else if (game.mode === 'bossrush') {
+    el.modeContext.hidden = false;
+    el.modeContext.textContent = `Endless multi-phase Bosses · Best Wave: Lv.${Math.max(1, game.stats.bossRushBestWave || 0)}`;
+  } else {
+    el.modeContext.hidden = true;
+  }
 }
 
 function updateHud() {
@@ -376,6 +496,15 @@ function updateHud() {
     el.hudSecondLabel.textContent = 'Time';
     el.hudSecondVal.textContent = `${Math.max(0, game.timeLeft).toFixed(1)}s`;
     el.hudSecondVal.classList.toggle('is-low-time', game.timeLeft <= 10);
+  } else if (game.mode === 'daily') {
+    const goal = getDailyGoal();
+    el.hudSecondLabel.textContent = game.dailyGoalMet ? 'Daily Cleared' : 'Daily Goal';
+    el.hudSecondVal.textContent = game.dailyGoalMet ? `${game.score.toLocaleString()}` : goal.toLocaleString();
+    el.hudSecondVal.classList.remove('is-low-time');
+  } else if (game.mode === 'bossrush') {
+    el.hudSecondLabel.textContent = 'Boss Wave';
+    el.hudSecondVal.textContent = `Lv.${game.bossLevel}`;
+    el.hudSecondVal.classList.remove('is-low-time');
   } else {
     el.hudSecondLabel.textContent = 'Best';
     el.hudSecondVal.textContent = best.toLocaleString();
@@ -386,9 +515,11 @@ function updateHud() {
 
   const phase = PHASES[game.phaseIndex];
   el.hudPhase.textContent = game.bossActive
-    ? `Boss Overload Lv.${game.bossLevel}`
+    ? `${getBossName(game.bossLevel)} · Lv.${game.bossLevel}`
     : game.mode === 'zen'
     ? `Zen · ${phase.name}`
+    : game.mode === 'daily'
+    ? `Daily · ${phase.name}`
     : `Phase ${phase.id} · ${phase.name}`;
 
   if (game.slowMoTimeLeft > 0) {
@@ -397,6 +528,9 @@ function updateHud() {
   } else if (game.shielded) {
     el.hudEffect.hidden = false;
     el.hudEffect.textContent = 'Shield Ready';
+  } else if (game.bossEnraged && game.bossActive) {
+    el.hudEffect.hidden = false;
+    el.hudEffect.textContent = 'Phase 2 Enraged';
   } else {
     el.hudEffect.hidden = true;
   }
@@ -406,6 +540,7 @@ function updateHud() {
   el.shell.classList.toggle('is-fever', feverActive);
   el.shell.classList.toggle('is-slowmo', game.slowMoTimeLeft > 0);
   el.shell.classList.toggle('is-boss', game.bossActive);
+  el.shell.classList.toggle('is-boss-enraged', game.bossActive && game.bossEnraged);
 
   if (feverActive) {
     const pct = clamp((game.feverTimeLeft / 7) * 100, 0, 100);
@@ -420,7 +555,10 @@ function updateHud() {
 
   el.bossBar.hidden = !game.bossActive || game.state !== 'PLAYING';
   if (game.bossActive) {
-    el.bossTitle.textContent = `Boss Overload · Lv.${game.bossLevel}`;
+    const bName = getBossName(game.bossLevel);
+    el.bossTitle.textContent = game.bossEnraged
+      ? `${bName} Lv.${game.bossLevel} · Enraged`
+      : `${bName} · Lv.${game.bossLevel}`;
     el.bossHpText.textContent = `${game.bossHp} / ${game.bossMaxHp}`;
     el.bossFill.style.width = `${clamp((game.bossHp / game.bossMaxHp) * 100, 0, 100)}%`;
   }
@@ -465,8 +603,9 @@ function spawnPopup(text, x, y, kind = 'good') {
 }
 
 function spawnParticles(x, y, rgb, count = 20, speed = 260) {
-  for (let i = 0; i < count; i++) {
-    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+  const actualCount = game.prefs.reducedFlash ? Math.min(8, Math.ceil(count * 0.4)) : count;
+  for (let i = 0; i < actualCount; i++) {
+    const angle = (Math.PI * 2 * i) / actualCount + (Math.random() - 0.5) * 0.45;
     const spd = speed * (0.4 + Math.random() * 0.78);
     game.particles.push({
       x,
@@ -486,6 +625,7 @@ function spawnRing(x, y, w, h, rgb, speed = 270) {
 }
 
 function triggerShake() {
+  if (game.prefs.reducedFlash) return;
   el.shell.classList.remove('is-shaking');
   void el.shell.offsetWidth;
   el.shell.classList.add('is-shaking');
@@ -505,8 +645,8 @@ function showBanner(text) {
 }
 
 function onBeatPulse() {
-  game.beatGlow = 1;
-  if (game.state === 'PLAYING') {
+  game.beatGlow = game.prefs.reducedFlash ? 0.3 : 1;
+  if (game.state === 'PLAYING' && !game.prefs.reducedFlash) {
     el.shell.classList.add('is-beat-pulse');
     if (game.beatPulseTimer) clearTimeout(game.beatPulseTimer);
     game.beatPulseTimer = setTimeout(() => {
@@ -544,21 +684,39 @@ function checkLiveUnlocks() {
     maxCombo: Math.max(game.stats.maxCombo, game.maxCombo),
     totalPerfects: game.stats.totalPerfects + game.perfects
   };
-  const { unlocked, newlyUnlocked } = evaluateNewUnlocks(snapshot, game.skinState.unlocked);
-  if (newlyUnlocked.length > 0) {
-    game.skinState.unlocked = unlocked;
+  const skinRes = evaluateNewUnlocks(snapshot, game.skinState.unlocked);
+  if (skinRes.newlyUnlocked.length > 0) {
+    game.skinState.unlocked = skinRes.unlocked;
     saveSkinState(game.skinState);
-    for (const skin of newlyUnlocked) {
-      game.runUnlocks.push(skin);
+    for (const skin of skinRes.newlyUnlocked) {
+      game.runUnlocks.push(`Skin: ${skin.name}`);
       showBanner(`Skin Unlocked: ${skin.name}`);
     }
     sound.playUnlock();
-    el.lockerProgress.textContent = `${game.skinState.unlocked.length}/${SKINS.length}`;
   }
+
+  const themeRes = evaluateThemeUnlocks(snapshot, game.themeState.unlocked);
+  if (themeRes.newlyUnlocked.length > 0) {
+    game.themeState.unlocked = themeRes.unlocked;
+    saveThemeState(game.themeState);
+    for (const theme of themeRes.newlyUnlocked) {
+      game.runUnlocks.push(`Theme: ${theme.name}`);
+      showBanner(`Arena Theme Unlocked: ${theme.name}`);
+    }
+    sound.playUnlock();
+  }
+
+  updateLockerProgress();
 }
 
 function startNewGame() {
   game.previewingTrack = false;
+  game.dailyDate = getTodayDateKey();
+  game.rng = game.mode === 'daily'
+    ? createSeededRng(`${game.dailyDate}:${game.difficulty}`)
+    : Math.random;
+  game.dailyGoalMet = false;
+
   const p0 = PHASES[0];
   game.score = 0;
   game.lives = game.maxLives;
@@ -569,11 +727,13 @@ function startNewGame() {
   game.hits = 0;
   game.perfects = 0;
   game.attempts = 0;
-  game.phaseIndex = 0;
+  game.phaseIndex = game.mode === 'bossrush' ? 4 : 0;
   game.bossActive = false;
+  game.bossEnraged = false;
   game.bossLevel = 1;
   game.bossHp = 8;
   game.bossMaxHp = 8;
+  game.bossesClearedThisRun = 0;
   game.nextBossAtHits = 34;
   game.feverCharge = 0;
   game.feverTimeLeft = 0;
@@ -590,12 +750,14 @@ function startNewGame() {
   game.isHolding = false;
   game.holdProgress = 0;
   game.lastSavedScoreId = null;
+  game.lastRunSummary = null;
   el.popups.innerHTML = '';
 
   setTheme(p0.neon, p0.rgb, p0.bg);
   el.screenLocker.hidden = true;
   el.screenLeaderboard.hidden = true;
   el.screenAudio.hidden = true;
+  el.screenAccess.hidden = true;
   setState('PLAYING');
   applyEquippedSkin();
   updateHud();
@@ -605,18 +767,26 @@ function startNewGame() {
 
   game.targetX = game.width * 0.5;
   game.targetY = game.height * 0.52;
-  spawnNextBeat(true);
+
+  if (game.mode === 'bossrush') {
+    triggerBossEncounter();
+  } else if (game.mode === 'daily') {
+    showBanner(`Daily ${game.dailyDate} · Target ${getDailyGoal().toLocaleString()}`);
+  }
+
+  spawnNextBeat(game.mode !== 'bossrush');
 }
 
 function triggerBossEncounter() {
   game.bossActive = true;
+  game.bossEnraged = false;
   game.bossMaxHp = 8 + (game.bossLevel - 1) * 2;
   game.bossHp = game.bossMaxHp;
   game.phaseIndex = 4;
   setTheme('#ff3b5c', '255, 59, 92', '#1e0b14');
   syncTrackTempo();
   sound.playBossEnter();
-  showBanner(`BOSS OVERLOAD · LV.${game.bossLevel}`);
+  showBanner(`${getBossName(game.bossLevel).toUpperCase()} · LV.${game.bossLevel}`);
   spawnRing(game.width * 0.5, game.height * 0.5, 320, 160, '255, 59, 92', 520);
   updateHud();
 }
@@ -625,38 +795,69 @@ function damageBoss(amount = 1) {
   if (!game.bossActive) return;
   game.bossHp = Math.max(0, game.bossHp - amount);
   sound.playBossHit();
-  if (game.bossHp <= 0) {
-    const bonus = 1500 + (game.bossLevel - 1) * 500;
-    game.score += bonus;
-    game.stats.bossesDefeated = (game.stats.bossesDefeated || 0) + 1;
-    saveStats(game.stats);
-    game.bossActive = false;
-    game.bossLevel += 1;
-    game.nextBossAtHits = game.hits + 24;
 
-    if (game.mode === 'classic' && game.lives < game.maxLives) {
+  if (!game.bossEnraged && game.bossHp > 0 && game.bossHp <= Math.ceil(game.bossMaxHp / 2)) {
+    game.bossEnraged = true;
+    syncTrackTempo();
+    showBanner(`${getBossName(game.bossLevel)} ENRAGED · PHASE 2!`);
+    spawnRing(game.width * 0.5, game.height * 0.48, 260, 120, '255, 212, 59', 480);
+  }
+
+  if (game.bossHp <= 0) {
+    const bonus = 1500 + (game.bossLevel - 1) * (game.mode === 'bossrush' ? 750 : 500);
+    game.score += bonus;
+    game.bossesClearedThisRun += 1;
+    game.stats.bossesDefeated = (game.stats.bossesDefeated || 0) + 1;
+    if (game.mode === 'bossrush') {
+      game.stats.bossRushBestWave = Math.max(game.stats.bossRushBestWave || 0, game.bossLevel);
+    }
+    saveStats(game.stats);
+
+    if ((game.mode === 'classic' || game.mode === 'daily' || game.mode === 'bossrush') && game.lives < game.maxLives) {
       game.lives += 1;
     } else if (game.mode === 'time') {
       game.timeLeft += 8;
     }
 
     sound.playBossDefeat();
-    showBanner(`BOSS DEFEATED! +${bonus.toLocaleString()}`);
-    spawnParticles(game.width * 0.5, game.height * 0.45, '255, 212, 59', 48, 380);
-    spawnParticles(game.width * 0.5, game.height * 0.45, '255, 59, 92', 36, 320);
+    showBanner(`${getBossName(game.bossLevel)} DEFEATED! +${bonus.toLocaleString()}`);
+    spawnParticles(game.width * 0.5, game.height * 0.45, '255, 212, 59', 44, 380);
+    spawnParticles(game.width * 0.5, game.height * 0.45, '255, 59, 92', 32, 320);
     spawnRing(game.width * 0.5, game.height * 0.45, 240, 110, '255, 212, 59', 560);
-    setTheme('#00f0ff', '0, 240, 255', '#0b1220');
+
+    game.bossLevel += 1;
+    if (game.mode === 'bossrush') {
+      // Escalate straight into the next Boss Rush wave
+      game.bossActive = true;
+      game.bossEnraged = false;
+      game.bossMaxHp = 8 + (game.bossLevel - 1) * 2;
+      game.bossHp = game.bossMaxHp;
+      setTimeout(() => {
+        if (game.state === 'PLAYING' && game.mode === 'bossrush') {
+          showBanner(`NEXT CHALLENGER: ${getBossName(game.bossLevel)} · LV.${game.bossLevel}`);
+          sound.playBossEnter();
+        }
+      }, 950);
+    } else {
+      game.bossActive = false;
+      game.bossEnraged = false;
+      game.nextBossAtHits = game.hits + 24;
+      setTheme('#00f0ff', '0, 240, 255', '#0b1220');
+    }
+
     syncTrackTempo();
+    checkLiveUnlocks();
     updateHud();
   }
 }
 
 function chooseBeatType(phase) {
-  if (game.hits < 3) return 'single';
-  const r = Math.random();
-  if (phase.chains && r < 0.2) return 'chain';
-  if (phase.id >= 2 && r < 0.38) return 'double';
-  if (phase.id >= 2 && r < 0.54) return 'hold';
+  if (game.hits < 3 && game.mode !== 'bossrush') return 'single';
+  const r = rand();
+  const chainCut = game.bossEnraged ? 0.28 : 0.2;
+  if (phase.chains && r < chainCut) return 'chain';
+  if (phase.id >= 2 && r < chainCut + 0.18) return 'double';
+  if (phase.id >= 2 && r < chainCut + 0.34) return 'hold';
   return 'single';
 }
 
@@ -665,10 +866,10 @@ function spawnChainSequence() {
   const pts = [];
   for (let i = 0; i < 3; i++) {
     let px = b.minX + (b.maxX - b.minX) * (0.18 + i * 0.32);
-    let py = b.minY + Math.random() * (b.maxY - b.minY);
+    let py = b.minY + rand() * (b.maxY - b.minY);
     for (let attempt = 0; attempt < 8; attempt++) {
-      const candX = b.minX + Math.random() * (b.maxX - b.minX);
-      const candY = b.minY + Math.random() * (b.maxY - b.minY);
+      const candX = b.minX + rand() * (b.maxX - b.minX);
+      const candY = b.minY + rand() * (b.maxY - b.minY);
       if (pts.every((p) => Math.hypot(p.x - candX, p.y - candY) > 130)) {
         px = candX;
         py = candY;
@@ -683,7 +884,8 @@ function spawnChainSequence() {
   game.chainStep = 0;
   game.chainTimer = 0;
   const diff = DIFFICULTIES[game.difficulty];
-  game.chainDuration = Math.max(2.35, diff.baseDuration * (game.bossActive ? 1.55 : 1.9));
+  const speedScale = game.bossEnraged ? 1.4 : game.bossActive ? 1.55 : 1.9;
+  game.chainDuration = Math.max(2.15, diff.baseDuration * speedScale);
   game.beatResolved = false;
 
   el.targetBtn.hidden = true;
@@ -716,19 +918,18 @@ function handleChainTap(index) {
     el.chainNodes[game.chainStep].classList.add('is-next');
     spawnPopup(`${game.chainStep}/3`, pt.x, pt.y - 44, 'good');
   } else {
-    // Completed 1-2-3 chain!
     game.attempts += 1;
     game.chainPoints.forEach((p, idx) => {
       spawnRing(p.x, p.y, 90, 90, idx === 2 ? '255, 212, 59' : '56, 189, 248', 290);
     });
-    if (game.bossActive) damageBoss(2);
     awardHit({
       basePts: 360,
       isPerfect: true,
       label: 'CHAIN 1-2-3',
       rgb: '56, 189, 248',
       popupX: pt.x,
-      popupY: pt.y - 46
+      popupY: pt.y - 46,
+      bossDmg: 2
     });
   }
 }
@@ -754,8 +955,8 @@ function spawnNextBeat(forceCenter = false) {
     let nx = game.targetX;
     let ny = game.targetY;
     for (let i = 0; i < 6; i++) {
-      nx = bounds.minX + Math.random() * (bounds.maxX - bounds.minX);
-      ny = bounds.minY + Math.random() * (bounds.maxY - bounds.minY);
+      nx = bounds.minX + rand() * (bounds.maxX - bounds.minX);
+      ny = bounds.minY + rand() * (bounds.maxY - bounds.minY);
       if (Math.hypot(nx - game.targetX, ny - game.targetY) > 110) break;
     }
     game.targetX = nx;
@@ -763,13 +964,14 @@ function spawnNextBeat(forceCenter = false) {
   }
 
   game.beatType = chosenType;
-  game.isBonusBeat = game.beatType === 'single' && phase.id >= 2 && Math.random() < 0.22;
+  game.isBonusBeat = game.beatType === 'single' && phase.id >= 2 && rand() < 0.22;
   game.doubleTapCount = 0;
   game.isHolding = false;
   game.holdProgress = 0;
   game.holdRequiredSec = clamp(diff.baseDuration * 0.42, 0.54, 0.85);
 
-  const ramp = Math.max(diff.minDuration, diff.baseDuration * phase.speedFactor - (game.hits % 10) * 0.014);
+  const enragedFactor = game.bossEnraged ? 0.9 : 1;
+  const ramp = Math.max(diff.minDuration, diff.baseDuration * phase.speedFactor * enragedFactor - (game.hits % 10) * 0.014);
   game.beatDuration = game.beatType === 'hold' ? ramp * 1.15 : ramp;
   game.beatProgress = 0;
   game.beatResolved = false;
@@ -785,39 +987,43 @@ function spawnNextBeat(forceCenter = false) {
   el.targetSub.hidden = true;
   el.holdFill.style.width = '0%';
 
+  const cb = Boolean(game.prefs.colorblindCues);
   if (game.beatType === 'double') {
     el.targetBtn.classList.add('is-double');
-    el.targetLabel.textContent = '2× TAP';
+    el.targetLabel.textContent = cb ? '◆ 2× TAP' : '2× TAP';
     el.targetPips.hidden = false;
     updateDoublePips();
   } else if (game.beatType === 'hold') {
     el.targetBtn.classList.add('is-hold');
-    el.targetLabel.textContent = 'HOLD';
+    el.targetLabel.textContent = cb ? '▲ HOLD' : 'HOLD';
     el.targetSub.hidden = false;
     el.targetSub.textContent = 'Press & fill';
     el.holdTrack.hidden = false;
   } else if (game.isBonusBeat) {
     el.targetBtn.classList.add('is-bonus');
-    el.targetLabel.textContent = '2X!';
+    el.targetLabel.textContent = cb ? '★ 2X!' : '2X!';
   } else {
-    el.targetLabel.textContent = TARGET_LABELS[Math.floor(Math.random() * TARGET_LABELS.length)];
+    const word = TARGET_LABELS[Math.floor(rand() * TARGET_LABELS.length)];
+    el.targetLabel.textContent = cb ? `● ${word}` : word;
   }
   positionNode(el.targetBtn, game.targetX, game.targetY);
 
-  if (phase.decoys && game.mode !== 'zen' && !game.decoyActive && Math.random() < 0.34) {
+  const decoyChance = game.bossEnraged ? 0.46 : 0.34;
+  if (phase.decoys && game.mode !== 'zen' && !game.decoyActive && rand() < decoyChance) {
     let dx = bounds.minX;
     let dy = bounds.minY;
     for (let i = 0; i < 8; i++) {
-      dx = bounds.minX + Math.random() * (bounds.maxX - bounds.minX);
-      dy = bounds.minY + Math.random() * (bounds.maxY - bounds.minY);
+      dx = bounds.minX + rand() * (bounds.maxX - bounds.minX);
+      dy = bounds.minY + rand() * (bounds.maxY - bounds.minY);
       if (Math.hypot(dx - game.targetX, dy - game.targetY) > 195) break;
     }
     game.decoyActive = true;
     game.decoyTimer = 0;
-    game.decoyDuration = Math.max(1.4, ramp * 1.15);
+    game.decoyDuration = Math.max(1.35, ramp * 1.15);
     game.decoyX = dx;
     game.decoyY = dy;
-    el.decoyBtn.textContent = DECOY_LABELS[Math.floor(Math.random() * DECOY_LABELS.length)];
+    const dWord = DECOY_LABELS[Math.floor(rand() * DECOY_LABELS.length)];
+    el.decoyBtn.textContent = cb ? `✖ ${dWord}` : dWord;
     positionNode(el.decoyBtn, dx, dy);
     el.decoyBtn.hidden = false;
   }
@@ -825,7 +1031,7 @@ function spawnNextBeat(forceCenter = false) {
   game.beatsUntilToken -= 1;
   if (game.beatsUntilToken <= 0 && !game.tokenActive && game.mode !== 'zen') {
     spawnPowerupToken();
-    game.beatsUntilToken = 7 + Math.floor(Math.random() * 4);
+    game.beatsUntilToken = 7 + Math.floor(rand() * 4);
   }
 }
 
@@ -835,12 +1041,12 @@ function updateDoublePips() {
 
 function spawnPowerupToken() {
   const bounds = getSafeBounds();
-  const choice = POWERUP_KINDS[Math.floor(Math.random() * POWERUP_KINDS.length)];
+  const choice = POWERUP_KINDS[Math.floor(rand() * POWERUP_KINDS.length)];
   let px = bounds.minX;
   let py = bounds.minY;
   for (let i = 0; i < 8; i++) {
-    px = bounds.minX + Math.random() * (bounds.maxX - bounds.minX);
-    py = bounds.minY + Math.random() * (bounds.maxY - bounds.minY);
+    px = bounds.minX + rand() * (bounds.maxX - bounds.minX);
+    py = bounds.minY + rand() * (bounds.maxY - bounds.minY);
     if (
       Math.hypot(px - game.targetX, py - game.targetY) > 175 &&
       (!game.decoyActive || Math.hypot(px - game.decoyX, py - game.decoyY) > 130)
@@ -880,7 +1086,7 @@ function collectPowerup() {
     if (!game.shielded) {
       game.shielded = true;
       spawnPopup('SHIELD ON', x, y - 24, 'power');
-    } else if (game.mode === 'classic' && game.lives < game.maxLives) {
+    } else if ((game.mode === 'classic' || game.mode === 'daily' || game.mode === 'bossrush') && game.lives < game.maxLives) {
       game.lives += 1;
       spawnPopup('+1 FUSE', x, y - 24, 'power');
     } else {
@@ -922,6 +1128,8 @@ function addFeverCharge(amount) {
 }
 
 function checkPhaseAdvance() {
+  if (game.mode === 'bossrush') return;
+
   if (!game.bossActive && game.hits >= game.nextBossAtHits) {
     triggerBossEncounter();
     return;
@@ -942,6 +1150,26 @@ function checkPhaseAdvance() {
   }
 }
 
+function checkDailyGoalProgress() {
+  if (game.mode !== 'daily' || game.dailyGoalMet) return;
+  if (game.score >= getDailyGoal()) {
+    game.dailyGoalMet = true;
+    const today = game.dailyDate;
+    const yesterday = getYesterdayDateKey();
+    if (game.stats.dailyLastCompletedDate !== today) {
+      game.stats.dailyStreak = game.stats.dailyLastCompletedDate === yesterday
+        ? (game.stats.dailyStreak || 0) + 1
+        : 1;
+      game.stats.dailyLastCompletedDate = today;
+      game.stats.dailyCompletedCount = (game.stats.dailyCompletedCount || 0) + 1;
+      saveStats(game.stats);
+    }
+    sound.playUnlock();
+    showBanner(`DAILY CHALLENGE CLEARED! Streak: ${game.stats.dailyStreak}d`);
+    checkLiveUnlocks();
+  }
+}
+
 function getButtonRect() {
   const r = el.targetBtn.getBoundingClientRect();
   return {
@@ -952,7 +1180,7 @@ function getButtonRect() {
   };
 }
 
-function awardHit({ basePts, isPerfect, label, rgb, popupX, popupY }) {
+function awardHit({ basePts, isPerfect, label, rgb, popupX, popupY, bossDmg = 1 }) {
   const diff = DIFFICULTIES[game.difficulty];
   const rect = getButtonRect();
   const px = popupX ?? rect.cx;
@@ -972,8 +1200,8 @@ function awardHit({ basePts, isPerfect, label, rgb, popupX, popupY }) {
 
   addFeverCharge(isPerfect ? 14 : 7);
 
-  if (game.bossActive && game.beatType !== 'chain') {
-    damageBoss(1);
+  if (game.bossActive) {
+    damageBoss(bossDmg);
   }
 
   spawnPopup(`${label} +${pts}`, px, py, game.feverTimeLeft > 0 || game.isBonusBeat ? 'bonus' : isPerfect ? 'perfect' : 'good');
@@ -984,6 +1212,7 @@ function awardHit({ basePts, isPerfect, label, rgb, popupX, popupY }) {
   bumpStat(el.hudScore);
   if (game.combo >= 3) bumpStat(el.hudCombo);
   checkPhaseAdvance();
+  checkDailyGoalProgress();
   checkLiveUnlocks();
   updateHud();
   game.beatCooldown = game.beatType === 'chain' ? 0.24 : 0.14;
@@ -992,7 +1221,6 @@ function awardHit({ basePts, isPerfect, label, rgb, popupX, popupY }) {
 function handlePressDown() {
   if (game.state !== 'PLAYING' || game.beatResolved || game.beatCooldown > 0) return;
 
-  // Space / Enter advances active 1-2-3 chain cleanly too!
   if (game.beatType === 'chain') {
     handleChainTap(game.chainStep);
     return;
@@ -1084,7 +1312,8 @@ function handlePressUp() {
       basePts: game.holdProgress >= 0.94 ? 240 : 150,
       isPerfect: game.holdProgress >= 0.94,
       label: game.holdProgress >= 0.94 ? 'MAX CHARGE' : 'CHARGED',
-      rgb: '192, 132, 252'
+      rgb: '192, 132, 252',
+      bossDmg: game.holdProgress >= 0.94 ? 2 : 1
     });
   } else {
     registerMiss('RELEASED EARLY', rect.cx, rect.cy - 36);
@@ -1129,10 +1358,10 @@ function registerMiss(label, x, y, resolveBeat = true) {
   void el.targetBtn.offsetWidth;
   el.targetBtn.classList.add('is-miss');
 
-  if (game.mode === 'classic') {
+  if (game.mode === 'classic' || game.mode === 'daily' || game.mode === 'bossrush') {
     game.lives = Math.max(0, game.lives - 1);
     updateHud();
-    if (game.lives <= 0) finishGame('Circuit blown');
+    if (game.lives <= 0) finishGame(game.mode === 'bossrush' ? 'Overwhelmed by boss' : 'Circuit blown');
   } else if (game.mode === 'time') {
     game.timeLeft = Math.max(0, game.timeLeft - 2.0);
     spawnPopup('-2.0s', x, y + 22, 'miss');
@@ -1154,15 +1383,14 @@ function finishGame(reason = 'Run complete') {
   game.stats.totalPerfects += game.perfects;
   game.stats.gamesPlayed += 1;
   if (game.mode === 'time') game.stats.timeAttackFinished += 1;
+  if (game.mode === 'daily') {
+    const today = game.dailyDate;
+    const prevDaily = game.stats.dailyBestByDate[today] || 0;
+    if (game.score > prevDaily) game.stats.dailyBestByDate[today] = game.score;
+  }
   saveStats(game.stats);
 
-  const { unlocked, newlyUnlocked } = evaluateNewUnlocks(game.stats, game.skinState.unlocked);
-  if (newlyUnlocked.length > 0) {
-    game.skinState.unlocked = unlocked;
-    saveSkinState(game.skinState);
-    game.runUnlocks.push(...newlyUnlocked);
-    sound.playUnlock();
-  }
+  checkLiveUnlocks();
 
   const accuracy = game.attempts > 0 ? Math.round((game.perfects / game.attempts) * 100) : 0;
   const phase = PHASES[game.phaseIndex];
@@ -1170,18 +1398,61 @@ function finishGame(reason = 'Run complete') {
 
   el.gameoverKicker.textContent = isNewBest
     ? 'New Best Score'
+    : game.mode === 'daily' && game.dailyGoalMet
+    ? `Daily Cleared · ${game.dailyDate}`
     : `${MODES[game.mode].label} · ${DIFFICULTIES[game.difficulty].label}`;
   el.gameoverScore.textContent = game.score.toLocaleString();
-  el.gameoverSub.textContent = `${reason} on Phase ${phase.id} · ${phase.name}`;
-  el.gameoverBest.textContent = game.stats.bestByKey[k].toLocaleString();
+  el.gameoverSub.textContent = game.mode === 'bossrush'
+    ? `${reason} on Boss Lv.${game.bossLevel} (${getBossName(game.bossLevel)})`
+    : `${reason} on Phase ${phase.id} · ${phase.name}`;
+  el.gameoverBest.textContent = (game.stats.bestByKey[k] || game.score).toLocaleString();
   el.gameoverCombo.textContent = `${game.maxCombo}x`;
   el.gameoverAccuracy.textContent = `${accuracy}%`;
-  el.gameoverFourthLabel.textContent = game.mode === 'time' ? 'Total Hits' : 'Bosses Cleared';
-  el.gameoverFourthVal.textContent = game.mode === 'time' ? String(game.hits) : String(Math.max(0, game.bossLevel - 1));
+
+  let fourthLabel = 'Bosses Cleared';
+  let fourthVal = String(game.bossesClearedThisRun);
+  if (game.mode === 'time') {
+    fourthLabel = 'Total Hits';
+    fourthVal = String(game.hits);
+  } else if (game.mode === 'bossrush') {
+    fourthLabel = 'Boss Wave';
+    fourthVal = `Lv.${game.bossLevel}`;
+  } else if (game.mode === 'daily') {
+    fourthLabel = 'Daily Streak';
+    fourthVal = `${game.stats.dailyStreak || 0}d`;
+  }
+  el.gameoverFourthLabel.textContent = fourthLabel;
+  el.gameoverFourthVal.textContent = fourthVal;
+
+  const skin = getSkinById(game.skinState.equipped);
+  const theme = getThemeById(game.themeState.equipped);
+  game.lastRunSummary = {
+    initials: game.prefs.initials || 'ACE',
+    score: game.score,
+    maxCombo: game.maxCombo,
+    accuracy,
+    hits: game.hits,
+    fourthLabel: fourthLabel.toUpperCase(),
+    fourthVal,
+    modeLabel: `${MODES[game.mode].label} · ${DIFFICULTIES[game.difficulty].label}`,
+    kicker: el.gameoverKicker.textContent,
+    skinName: skin.name,
+    themeName: theme.name,
+    neon: theme.neon || phase.neon,
+    rgb: theme.rgb || phase.rgb,
+    bg: theme.bg || phase.bg,
+    footerNote: game.mode === 'daily'
+      ? `DAILY ${game.dailyDate}`
+      : game.mode === 'bossrush'
+      ? `${game.bossesClearedThisRun} BOSSES DEFEATED`
+      : 'LOCAL ARCADE RECORD'
+  };
+
+  el.sharePreview.hidden = true;
 
   if (game.runUnlocks.length > 0) {
     el.unlockCallout.hidden = false;
-    el.unlockCallout.textContent = `New skin unlocked: ${game.runUnlocks.map((s) => s.name).join(', ')}`;
+    el.unlockCallout.textContent = `Unlocked: ${game.runUnlocks.join(' · ')}`;
   } else {
     el.unlockCallout.hidden = true;
   }
@@ -1213,6 +1484,9 @@ function returnToMenu() {
   game.previewingTrack = false;
   sound.stopMusic();
   const orig = PHASES[0];
+  game.phaseIndex = 0;
+  game.bossActive = false;
+  game.bossEnraged = false;
   setTheme(orig.neon, orig.rgb, orig.bg);
   syncAudioUI();
   syncTitleStats();
@@ -1227,8 +1501,76 @@ function openLocker() {
 
 function renderLocker() {
   el.lockerGrid.innerHTML = '';
-  el.lockerSubtitle.textContent = `${game.skinState.unlocked.length} of ${SKINS.length} tube styles unlocked.`;
+  document.querySelectorAll('[data-locker-tab]').forEach((tab) => {
+    const active = tab.dataset.lockerTab === game.lockerTab;
+    tab.classList.toggle('is-active', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
 
+  if (game.lockerTab === 'themes') {
+    el.lockerSubtitle.textContent = `${game.themeState.unlocked.length} of ${ARENA_THEMES.length} arena floor themes unlocked.`;
+    ARENA_THEMES.forEach((theme) => {
+      const isUnlocked = game.themeState.unlocked.includes(theme.id);
+      const isEquipped = game.themeState.equipped === theme.id;
+
+      const card = document.createElement('div');
+      card.className = 'skin-card';
+      if (isEquipped) card.classList.add('is-equipped');
+      if (!isUnlocked) card.classList.add('is-locked');
+
+      const swatch = document.createElement('div');
+      swatch.className = 'theme-swatch';
+      swatch.style.background = theme.bg;
+      swatch.style.color = theme.neon || '#14ff62';
+      if (theme.sunDisc) {
+        const sun = document.createElement('div');
+        sun.className = 'theme-swatch-sun';
+        sun.style.background = `linear-gradient(180deg, #ffd43b, ${theme.neon || '#ff3b5c'})`;
+        swatch.appendChild(sun);
+      }
+      const grid = document.createElement('div');
+      grid.className = 'theme-swatch-grid';
+      swatch.appendChild(grid);
+
+      const name = document.createElement('div');
+      name.className = 'skin-name';
+      name.textContent = theme.name;
+
+      const req = document.createElement('div');
+      req.className = 'skin-req';
+      req.textContent = isUnlocked ? theme.description : `${theme.requirement} (${theme.progress(game.stats)})`;
+
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'skin-action';
+      if (isEquipped) {
+        action.textContent = 'Equipped';
+        action.classList.add('is-equipped');
+      } else if (isUnlocked) {
+        action.textContent = 'Equip';
+        action.addEventListener('click', () => {
+          game.themeState.equipped = theme.id;
+          saveThemeState(game.themeState);
+          const p0 = PHASES[0];
+          setTheme(p0.neon, p0.rgb, p0.bg);
+          sound.playTick();
+          renderLocker();
+        });
+      } else {
+        action.textContent = 'Locked';
+        action.disabled = true;
+      }
+
+      card.appendChild(swatch);
+      card.appendChild(name);
+      card.appendChild(req);
+      card.appendChild(action);
+      el.lockerGrid.appendChild(card);
+    });
+    return;
+  }
+
+  el.lockerSubtitle.textContent = `${game.skinState.unlocked.length} of ${SKINS.length} tube styles unlocked.`;
   SKINS.forEach((skin) => {
     const isUnlocked = game.skinState.unlocked.includes(skin.id);
     const isEquipped = game.skinState.equipped === skin.id;
@@ -1292,12 +1634,22 @@ function renderLeaderboard() {
   game.leaderboard = loadLeaderboard();
   el.lbTableWrap.innerHTML = '';
 
-  if (game.leaderboard.length === 0) {
+  document.querySelectorAll('[data-lb-filter]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.lbFilter === game.lbFilter);
+  });
+
+  const filtered = game.lbFilter === 'all'
+    ? game.leaderboard
+    : game.leaderboard.filter((entry) => entry.mode === game.lbFilter);
+
+  if (filtered.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'lb-empty';
-    empty.textContent = 'No saved runs yet. Finish a game to claim the first Top 10 spot.';
+    empty.textContent = game.lbFilter === 'all'
+      ? 'No saved runs yet. Finish a game to claim the first Top 10 spot.'
+      : `No saved runs in ${MODES[game.lbFilter]?.label || game.lbFilter} yet.`;
     el.lbTableWrap.appendChild(empty);
-    el.btnClearScores.hidden = true;
+    el.btnClearScores.hidden = game.leaderboard.length === 0;
     return;
   }
 
@@ -1317,7 +1669,7 @@ function renderLeaderboard() {
   table.appendChild(thead);
 
   const tbody = document.createElement('tbody');
-  game.leaderboard.forEach((entry, idx) => {
+  filtered.forEach((entry, idx) => {
     const tr = document.createElement('tr');
     if (entry.id === game.lastSavedScoreId) tr.classList.add('is-new');
     [
@@ -1354,11 +1706,42 @@ function drawSynthwaveBackdrop(dt) {
   const w = game.width;
   const h = game.height;
   const horizonY = h * 0.64;
-  const rgb = game.bossActive ? '255, 59, 92' : game.feverTimeLeft > 0 ? '255, 46, 189' : game.currentRgb;
-  const scrollSpeed = game.slowMoTimeLeft > 0 ? 0.45 : game.bossActive ? 1.55 : game.feverTimeLeft > 0 ? 1.35 : 0.9;
+  const arenaTheme = getThemeById(game.themeState.equipped);
+  const rgb = game.bossActive
+    ? '255, 59, 92'
+    : game.feverTimeLeft > 0
+    ? '255, 46, 189'
+    : arenaTheme.floorRgb || game.currentRgb;
+  const scrollSpeed = game.prefs.reducedFlash
+    ? 0.35
+    : game.slowMoTimeLeft > 0
+    ? 0.45
+    : game.bossActive
+    ? 1.55
+    : game.feverTimeLeft > 0
+    ? 1.35
+    : 0.9;
 
   game.beatGlow = Math.max(0, game.beatGlow - dt * 2.6);
   game.gridScroll = (game.gridScroll + dt * scrollSpeed) % 1;
+
+  const gridDim = game.prefs.highContrast ? 0.42 : 1;
+
+  // Optional Retro Sun Disc behind horizon for Sunset / Crimson themes
+  if (arenaTheme.sunDisc && !game.prefs.highContrast) {
+    const sunR = Math.min(w * 0.14, 118);
+    const sunX = w / 2;
+    const sunY = horizonY - sunR * 0.28;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+    const sunGrad = ctx.createLinearGradient(0, sunY - sunR, 0, horizonY);
+    sunGrad.addColorStop(0, 'rgba(255, 212, 59, 0.36)');
+    sunGrad.addColorStop(1, `rgba(${rgb}, 0.14)`);
+    ctx.fillStyle = sunGrad;
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Horizon equalizer bars
   const barCount = Math.max(20, Math.min(44, Math.floor(w / 32)));
@@ -1374,7 +1757,7 @@ function drawSynthwaveBackdrop(dt) {
     const level = eqLevels[i];
     const bh = Math.max(3, level * maxBarH);
     const bx = startX + i * (barW + gap);
-    const alpha = 0.14 + level * 0.34;
+    const alpha = (0.14 + level * 0.34) * gridDim;
     ctx.fillStyle = `rgba(${rgb}, ${alpha})`;
     ctx.fillRect(bx, horizonY - bh, barW, bh);
   }
@@ -1382,7 +1765,7 @@ function drawSynthwaveBackdrop(dt) {
 
   // Perspective neon floor grid
   ctx.save();
-  const horizonAlpha = 0.22 + game.beatGlow * 0.28;
+  const horizonAlpha = (0.22 + game.beatGlow * 0.28) * gridDim;
   ctx.strokeStyle = `rgba(${rgb}, ${horizonAlpha})`;
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -1390,10 +1773,9 @@ function drawSynthwaveBackdrop(dt) {
   ctx.lineTo(w, horizonY);
   ctx.stroke();
 
-  // Vertical converging grid rays
   const rayCount = 14;
   const centerX = w / 2;
-  ctx.strokeStyle = `rgba(${rgb}, ${0.09 + game.beatGlow * 0.12})`;
+  ctx.strokeStyle = `rgba(${rgb}, ${(0.09 + game.beatGlow * 0.12) * gridDim})`;
   ctx.lineWidth = 1;
   for (let i = -rayCount; i <= rayCount; i++) {
     const bottomX = centerX + (i / rayCount) * w * 1.15;
@@ -1404,18 +1786,39 @@ function drawSynthwaveBackdrop(dt) {
     ctx.stroke();
   }
 
-  // Horizontal depth rows scrolling toward player
   const rowCount = 10;
   for (let r = 0; r < rowCount; r++) {
     const depth = (r + game.gridScroll) / rowCount;
     const curved = Math.pow(depth, 2.2);
     const y = horizonY + curved * (h - horizonY);
-    const alpha = (0.04 + curved * 0.18) + game.beatGlow * 0.08;
+    const alpha = ((0.04 + curved * 0.18) + game.beatGlow * 0.08) * gridDim;
     ctx.strokeStyle = `rgba(${rgb}, ${alpha})`;
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(w, y);
     ctx.stroke();
+
+    if (arenaTheme.gridStyle === 'circuit' && r % 2 === 0 && !game.prefs.highContrast) {
+      ctx.fillStyle = `rgba(${rgb}, ${alpha * 1.4})`;
+      for (let c = -6; c <= 6; c += 3) {
+        const nx = centerX + (c / rayCount) * (w * 0.18 + curved * w * 0.97);
+        ctx.fillRect(nx - 2, y - 2, 4, 4);
+      }
+    }
+  }
+
+  if (arenaTheme.gridStyle === 'prism' && !game.prefs.highContrast) {
+    ctx.strokeStyle = `rgba(${rgb}, ${0.08 * gridDim})`;
+    for (let i = -8; i <= 8; i += 2) {
+      ctx.beginPath();
+      ctx.moveTo(centerX + i * w * 0.05, horizonY);
+      ctx.lineTo(centerX + (i + 4) * w * 0.16, h);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(centerX + i * w * 0.05, horizonY);
+      ctx.lineTo(centerX + (i - 4) * w * 0.16, h);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -1439,7 +1842,6 @@ function drawChainConnectors() {
   }
   ctx.setLineDash([]);
 
-  // Remaining time bar around the active next chain node
   const next = pts[game.chainStep];
   if (next) {
     const rem = clamp(1 - game.chainTimer / game.chainDuration, 0, 1);
@@ -1449,7 +1851,7 @@ function drawChainConnectors() {
     ctx.strokeStyle = 'rgba(255, 212, 59, 0.92)';
     ctx.lineWidth = 4;
     ctx.shadowColor = 'rgba(255, 212, 59, 0.85)';
-    ctx.shadowBlur = 14;
+    ctx.shadowBlur = game.prefs.reducedFlash ? 0 : 14;
     ctx.stroke();
   }
   ctx.restore();
@@ -1458,10 +1860,8 @@ function drawChainConnectors() {
 function updateAndRender(dt) {
   ctx.clearRect(0, 0, game.width, game.height);
 
-  // Reactive synthwave floor grid + beat-driven equalizer
   drawSynthwaveBackdrop(dt);
 
-  // Ambient drifting motes
   for (const m of game.motes) {
     m.x += m.vx * dt;
     m.y += m.vy * dt;
@@ -1471,10 +1871,12 @@ function updateAndRender(dt) {
     }
     if (m.x < -10) m.x = game.width + 10;
     if (m.x > game.width + 10) m.x = -10;
-    ctx.fillStyle = `rgba(${game.feverTimeLeft > 0 ? '255, 46, 189' : game.currentRgb}, ${m.alpha})`;
-    ctx.beginPath();
-    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-    ctx.fill();
+    if (!game.prefs.highContrast) {
+      ctx.fillStyle = `rgba(${game.feverTimeLeft > 0 ? '255, 46, 189' : game.currentRgb}, ${m.alpha})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   if (game.state === 'PLAYING') {
@@ -1516,6 +1918,7 @@ function updateAndRender(dt) {
         el.decoyBtn.hidden = true;
         game.score += 100;
         spawnPopup('DODGED +100', dx, dy - 28, 'dodge');
+        checkDailyGoalProgress();
         sound.playDodge();
       }
     }
@@ -1532,14 +1935,15 @@ function updateAndRender(dt) {
           basePts: 260,
           isPerfect: true,
           label: 'MAX CHARGE',
-          rgb: '192, 132, 252'
+          rgb: '192, 132, 252',
+          bossDmg: 2
         });
       }
     }
 
     if (game.beatCooldown > 0) {
       game.beatCooldown -= dt;
-      if (game.beatCooldown <= 0 && game.beatResolved && (game.mode !== 'classic' || game.lives > 0)) {
+      if (game.beatCooldown <= 0 && game.beatResolved && (game.mode === 'zen' || game.mode === 'time' || game.lives > 0)) {
         spawnNextBeat(false);
       }
     } else if (!game.beatResolved) {
@@ -1582,21 +1986,27 @@ function updateAndRender(dt) {
 
         ctx.save();
         drawRoundedRect(rx, ry, rw, rh, 14 + scale * 4);
-        ctx.strokeStyle = inPerfect
+        if (game.prefs.colorblindCues) {
+          if (game.beatType === 'hold') ctx.setLineDash([10, 6]);
+          else if (game.beatType === 'double') ctx.setLineDash([4, 5]);
+        }
+        ctx.strokeStyle = game.prefs.highContrast && inPerfect
+          ? '#ffffff'
+          : inPerfect
           ? `rgba(${ringRgb}, 0.98)`
           : inGood
-          ? `rgba(${ringRgb}, 0.8)`
-          : `rgba(${ringRgb}, ${clamp(0.22 + game.beatProgress * 0.52, 0.22, 0.72)})`;
-        ctx.lineWidth = inPerfect ? 4.5 : inGood ? 3.5 : 2.5;
+          ? `rgba(${ringRgb}, 0.85)`
+          : `rgba(${ringRgb}, ${clamp(0.24 + game.beatProgress * 0.52, 0.24, 0.78)})`;
+        ctx.lineWidth = (inPerfect ? 4.5 : inGood ? 3.5 : 2.5) + (game.prefs.highContrast ? 1 : 0);
         ctx.shadowColor = `rgba(${ringRgb}, 0.9)`;
-        ctx.shadowBlur = inPerfect ? 22 : inGood ? 14 : 8;
+        ctx.shadowBlur = game.prefs.reducedFlash ? 0 : inPerfect ? 22 : inGood ? 14 : 8;
         ctx.stroke();
         ctx.restore();
 
         if (game.beatProgress > 0.55) {
           ctx.save();
           drawRoundedRect(rect.cx - rect.w / 2 - 3, rect.cy - rect.h / 2 - 3, rect.w + 6, rect.h + 6, 14);
-          ctx.strokeStyle = `rgba(255, 255, 255, ${inPerfect ? 0.55 : 0.16})`;
+          ctx.strokeStyle = `rgba(255, 255, 255, ${inPerfect ? 0.68 : 0.2})`;
           ctx.lineWidth = 1.5;
           ctx.stroke();
           ctx.restore();
@@ -1612,7 +2022,6 @@ function updateAndRender(dt) {
     updateHud();
   }
 
-  // Shockwave rings
   for (let i = game.rings.length - 1; i >= 0; i--) {
     const r = game.rings[i];
     r.life -= dt * 2.1;
@@ -1622,15 +2031,16 @@ function updateAndRender(dt) {
     }
     r.w += r.speed * dt;
     r.h += r.speed * 0.55 * dt;
-    ctx.save();
-    drawRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 18);
-    ctx.strokeStyle = `rgba(${r.rgb}, ${r.life * 0.72})`;
-    ctx.lineWidth = 2.5 * r.life + 1;
-    ctx.stroke();
-    ctx.restore();
+    if (!game.prefs.reducedFlash) {
+      ctx.save();
+      drawRoundedRect(r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 18);
+      ctx.strokeStyle = `rgba(${r.rgb}, ${r.life * 0.72})`;
+      ctx.lineWidth = 2.5 * r.life + 1;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
-  // Spark particles
   for (let i = game.particles.length - 1; i >= 0; i--) {
     const p = game.particles[i];
     p.life -= p.decay * dt;
@@ -1679,11 +2089,10 @@ function wireEvents() {
     });
   });
 
-  // Start / Hero play
   el.btnStart.addEventListener('click', startNewGame);
   el.btnHeroPlay.addEventListener('click', startNewGame);
 
-  // Audio controls (styles + sliders + mutes + preview)
+  // Audio controls
   document.querySelectorAll('[data-music-style]').forEach((btn) => {
     btn.addEventListener('click', () => {
       sound.setMusicStyle(btn.dataset.musicStyle);
@@ -1737,13 +2146,62 @@ function wireEvents() {
     syncAudioUI();
   });
 
-  // Locker & Leaderboard modals
+  // Accessibility modal
+  const openAccessModal = () => {
+    applyAccessibilityPrefs();
+    el.screenAccess.hidden = false;
+  };
+  const closeAccessModal = () => {
+    el.screenAccess.hidden = true;
+  };
+  el.btnOpenAccess.addEventListener('click', openAccessModal);
+  el.btnPauseAccess.addEventListener('click', openAccessModal);
+  el.btnCloseAccess.addEventListener('click', closeAccessModal);
+  el.btnAccessDone.addEventListener('click', closeAccessModal);
+  el.btnAccessReset.addEventListener('click', () => {
+    game.prefs.reducedFlash = false;
+    game.prefs.highContrast = false;
+    game.prefs.colorblindCues = false;
+    savePrefs(game.prefs);
+    applyAccessibilityPrefs();
+    sound.playTick();
+  });
+
+  const bindAccessOpt = (input, key) => {
+    input.addEventListener('change', (e) => {
+      game.prefs[key] = Boolean(e.target.checked);
+      savePrefs(game.prefs);
+      applyAccessibilityPrefs();
+      sound.playTick();
+    });
+  };
+  bindAccessOpt(el.optReducedFlash, 'reducedFlash');
+  bindAccessOpt(el.optHighContrast, 'highContrast');
+  bindAccessOpt(el.optColorblindCues, 'colorblindCues');
+
+  // Locker & Tabs
   el.btnOpenLocker.addEventListener('click', openLocker);
   el.btnCloseLocker.addEventListener('click', () => { el.screenLocker.hidden = true; });
+  document.querySelectorAll('[data-locker-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      game.lockerTab = tab.dataset.lockerTab;
+      sound.playTick();
+      renderLocker();
+    });
+  });
+
+  // Leaderboard & Filter Tabs
   el.btnOpenScores.addEventListener('click', openLeaderboard);
   el.btnGameoverScores.addEventListener('click', openLeaderboard);
   el.btnCloseScores.addEventListener('click', () => { el.screenLeaderboard.hidden = true; });
   el.btnScoresDone.addEventListener('click', () => { el.screenLeaderboard.hidden = true; });
+  document.querySelectorAll('[data-lb-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      game.lbFilter = btn.dataset.lbFilter;
+      sound.playTick();
+      renderLeaderboard();
+    });
+  });
 
   el.btnClearScores.addEventListener('click', () => {
     if (!game.clearConfirmArmed) {
@@ -1768,6 +2226,7 @@ function wireEvents() {
     const raw = el.initialsInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'ACE';
     game.prefs.initials = raw;
     savePrefs(game.prefs);
+    if (game.lastRunSummary) game.lastRunSummary.initials = raw;
     const accuracy = game.attempts > 0 ? Math.round((game.perfects / game.attempts) * 100) : 0;
     const { list, savedId } = addLeaderboardEntry({
       initials: raw,
@@ -1782,6 +2241,20 @@ function wireEvents() {
     el.initialsForm.hidden = true;
     sound.playTick();
     openLeaderboard();
+  });
+
+  // Shareable PNG Score Card
+  el.btnShareCard.addEventListener('click', async () => {
+    if (!game.lastRunSummary) return;
+    const dataUrl = renderScoreCardDataUrl(game.lastRunSummary);
+    el.sharePreviewImg.src = dataUrl;
+    el.sharePreview.hidden = false;
+    const fileSlug = `${game.lastRunSummary.initials}-${game.lastRunSummary.score}`.toLowerCase();
+    const outcome = await shareOrDownloadScoreCard(dataUrl, `neon-pulse-${fileSlug}.png`);
+    el.sharePreviewStatus.textContent = outcome === 'shared'
+      ? 'Score card shared!'
+      : 'Score card downloaded as PNG';
+    sound.playTick();
   });
 
   // Pause & nav
@@ -1826,6 +2299,7 @@ function wireEvents() {
     if (document.activeElement === el.initialsInput) return;
 
     if (e.code === 'Escape') {
+      if (!el.screenAccess.hidden) { closeAccessModal(); return; }
       if (!el.screenAudio.hidden) { closeAudioModal(); return; }
       if (!el.screenLocker.hidden) { el.screenLocker.hidden = true; return; }
       if (!el.screenLeaderboard.hidden) { el.screenLeaderboard.hidden = true; return; }
@@ -1869,6 +2343,7 @@ function wireEvents() {
 resizeCanvas();
 seedMotes();
 syncAudioUI();
+applyAccessibilityPrefs();
 applyEquippedSkin();
 syncTitleStats();
 wireEvents();
